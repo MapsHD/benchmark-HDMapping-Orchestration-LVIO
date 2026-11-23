@@ -1,7 +1,8 @@
 #!/bin/bash
-# Runs validate.sh, then Steps 1-6 in order (see README.md): prepare common bags, build images,
+# Runs validate.sh, then Steps 1-9 in order (see README.md): prepare common bags, build images,
 # run algorithms, export trajectories (TUM) and maps (PLY), evaluate the trajectories against the
-# ground truth (evo) and their coverage of it.
+# ground truth (evo) and their coverage of it, register the maps to the ground-truth frame (HDMapping),
+# evaluate them against the reference map and render the visual comparison (as LIO Steps 7-9).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -10,7 +11,8 @@ source "$ROOT/algos_lib.sh"
 
 usage() {
     cat <<EOF
-Usage: $0 [--force] [--no-rviz] [--rate RATE] [algorithm-id ...]
+Usage: $0 [--force] [--no-rviz] [--rate RATE] [--bucket-size METERS] [--voxel-size METERS]
+          [--threshold METERS] [algorithm-id ...]
 
           validate.sh                               (Docker and every dataset; stops on failure)
   Step 1  steps/1_prepare_data/prepare_data.sh      (existing common bags are kept)
@@ -20,25 +22,37 @@ Usage: $0 [--force] [--no-rviz] [--rate RATE] [algorithm-id ...]
                                                      Step 3 run failed, not after Ctrl-C)
   Step 5  steps/5_evaluate_trajectories/evaluate_trajectories.sh   (APE / RPE with evo)
   Step 6  steps/6_overlap/overlap.sh                (ground-truth coverage)
+  Step 7  steps/7_register_maps/register_maps.sh    (maps to the ground-truth frame with HDMapping;
+                                                     --bucket-size is passed here)
+  Step 8  steps/8_evaluate_maps/evaluate_maps.sh    (maps against the reference map;
+                                                     --voxel-size/--threshold are passed here)
+  Step 9  steps/9_compare_maps/compare_maps.sh      (renders of the reference and the maps; OpenCL auto)
 
-RViz is shown for every run by default (X session needed); --no-rviz runs headless.
+Steps 7-9 run on datasets with a ground-truth session and a reference map (BUNKER, the default
+dataset); the others are listed as n/a. RViz is shown for every run by default (X session needed);
+--no-rviz runs headless.
 
-Algorithm ids (the id column of algorithms.conf) restrict Steps 2-6, e.g.:
+Algorithm ids (the id column of algorithms.conf) restrict Steps 2-9, e.g.:
   $0 fast-livo2 r3live
-ONLY_SEQUENCES="stairs" restricts Steps 1 and 3-6.
+ONLY_SEQUENCES="reg-1" restricts Steps 1 and 3-9 (reg-1 is the LIO benchmark's sequence).
 EOF
 }
 
 STEP3_ARGS=()
+STEP7_ARGS=()
+STEP8_ARGS=()
 ALGOS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --force)   STEP3_ARGS+=(--force); shift ;;
-        --no-rviz) STEP3_ARGS+=(--no-rviz); export LVIO_RVIZ=0; shift ;;
-        --rate)    STEP3_ARGS+=(--rate "${2:?--rate needs a value}"); shift 2 ;;
-        -h|--help) usage; exit 0 ;;
-        -*)        echo "ERROR: unknown argument: $1" >&2; usage >&2; exit 1 ;;
-        *)         ALGOS+=("$1"); shift ;;
+        --force)       STEP3_ARGS+=(--force); shift ;;
+        --no-rviz)     STEP3_ARGS+=(--no-rviz); export LVIO_RVIZ=0; shift ;;
+        --rate)        STEP3_ARGS+=(--rate "${2:?--rate needs a value}"); shift 2 ;;
+        --bucket-size) STEP7_ARGS+=(--bucket-size "${2:?--bucket-size needs a value}"); shift 2 ;;
+        --voxel-size)  STEP8_ARGS+=(--voxel-size "${2:?--voxel-size needs a value}"); shift 2 ;;
+        --threshold)   STEP8_ARGS+=(--threshold "${2:?--threshold needs a value}"); shift 2 ;;
+        -h|--help)     usage; exit 0 ;;
+        -*)            echo "ERROR: unknown argument: $1" >&2; usage >&2; exit 1 ;;
+        *)             ALGOS+=("$1"); shift ;;
     esac
 done
 if [ ${#ALGOS[@]} -gt 0 ]; then
@@ -59,21 +73,36 @@ step3_status=0
 if [ "$step3_status" -eq 130 ]; then
     exit 130  # Ctrl-C: stop here
 fi
-# A failed run is skipped by Steps 4-6 (listed as missing); the other runs go on.
-echo "########## Step 4: export trajectories and maps"
-step4_status=0
-"$ROOT/steps/4_export/export.sh" || step4_status=$?
-[ "$step4_status" -eq 130 ] && exit 130
-echo "########## Step 5: evaluate trajectories"
-step5_status=0
-"$ROOT/steps/5_evaluate_trajectories/evaluate_trajectories.sh" || step5_status=$?
-[ "$step5_status" -eq 130 ] && exit 130
-echo "########## Step 6: ground-truth coverage"
-step6_status=0
-"$ROOT/steps/6_overlap/overlap.sh" || step6_status=$?
-if [ "$step3_status" -ne 0 ] || [ "$step4_status" -ne 0 ] || [ "$step5_status" -ne 0 ] || [ "$step6_status" -ne 0 ]; then
-    echo "Finished with failures: Step 3 exit $step3_status, Step 4 exit $step4_status," \
-         "Step 5 exit $step5_status, Step 6 exit $step6_status" >&2
+# A failed run is skipped by Steps 4-9 (listed as missing); the other runs go on.
+declare -A status
+run_step() {   # run_step <number> <title> <script> [args...]
+    local number="$1" title="$2"
+    shift 2
+    echo "########## Step $number: $title"
+    status[$number]=0
+    "$@" || status[$number]=$?
+    if [ "${status[$number]}" -eq 130 ]; then
+        exit 130
+    fi
+}
+run_step 4 "export trajectories and maps" "$ROOT/steps/4_export/export.sh"
+run_step 5 "evaluate trajectories" "$ROOT/steps/5_evaluate_trajectories/evaluate_trajectories.sh"
+run_step 6 "ground-truth coverage" "$ROOT/steps/6_overlap/overlap.sh"
+run_step 7 "register maps to the ground-truth frame" "$ROOT/steps/7_register_maps/register_maps.sh" "${STEP7_ARGS[@]}"
+run_step 8 "evaluate maps against the reference map" "$ROOT/steps/8_evaluate_maps/evaluate_maps.sh" "${STEP8_ARGS[@]}"
+run_step 9 "render the visual comparison" "$ROOT/steps/9_compare_maps/compare_maps.sh"
+
+failures="Step 3 exit $step3_status"
+failed=$((step3_status != 0))
+for number in 4 5 6 7 8 9; do
+    failures+=", Step $number exit ${status[$number]}"
+    if [ "${status[$number]}" -ne 0 ]; then
+        failed=1
+    fi
+done
+if [ "$failed" -ne 0 ]; then
+    echo "Finished with failures: $failures" >&2
     exit 1
 fi
-echo "Results: results/evaluation/trajectory_summary.md, results/evaluation/overlap_summary.md"
+echo "Results: results/evaluation/{trajectory,overlap,registration,map}_summary.md," \
+     "results/<sequence>/evaluation/visual/mosaic/"
