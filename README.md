@@ -11,7 +11,7 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
 | FAST-LIVO2 | [mwlasiuk/mw-FAST-LIVO2](https://github.com/mwlasiuk/mw-FAST-LIVO2) |
 | r3live | [mwlasiuk/mw-r3live](https://github.com/mwlasiuk/mw-r3live) |
 | LVI-SAM | [mwlasiuk/mw-LVI-SAM](https://github.com/mwlasiuk/mw-LVI-SAM) |
-| Coco-LIC | [APRIL-ZJU/Coco-LIC](https://github.com/APRIL-ZJU/Coco-LIC) (pinned commit) |
+| Coco-LIC | [mwlasiuk/mw-Coco-LIC](https://github.com/mwlasiuk/mw-Coco-LIC) |
 
 > **Status.** All five images build. The default dataset is **BUNKER** `reg-1` (Bunker DVI), the LIO
 > benchmark's sequence, with its HDMapping ground-truth session and FARO reference map; 4 algorithms
@@ -327,7 +327,7 @@ Each `algorithms/<dir>/Dockerfile` is built as `<id>_<distro>`:
 | `fast-livo2_noetic` | Ubuntu 20.04, ROS Noetic | Sophus `a621ff`, `rpg_vikit`, `empy==3.3.4`; links its `Log/result/` to the run's `result/` (native TUM trajectory) |
 | `r3live_noetic` | Ubuntu 20.04, ROS Noetic | patches `Lidar_offset_to_IMU` to the Ouster value; adds `xvfb` (r3live always opens a GUI window) |
 | `lvi-sam_melodic` | Ubuntu 18.04, ROS Melodic | GTSAM 4.0 PPA, Ceres 1.14, `imu_filter_madgwick`, IMU adapter script |
-| `coco-lic_noetic` | Ubuntu 20.04, ROS Noetic | Ceres 2.0, PCL 1.13.1 from source, Coco-LIC pinned to `4ead7e4` |
+| `coco-lic_noetic` | Ubuntu 20.04, ROS Noetic | Ceres 2.0, PCL 1.13.1 from source; patches the Livox tag filter to accept Mid-360 points |
 
 | Argument or setting | Purpose | Default |
 | --- | --- | --- |

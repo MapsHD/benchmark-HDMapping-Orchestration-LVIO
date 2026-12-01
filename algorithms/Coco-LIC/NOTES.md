@@ -1,6 +1,6 @@
 # Coco-LIC: notes for the COCO (Newer College) dataset
 
-Repo: `APRIL-ZJU/Coco-LIC` (**upstream, not an `mw-` fork**). ROS Noetic, PCL 1.13, Ceres 2.0.
+Repo: `mwlasiuk/mw-Coco-LIC` (fork of `APRIL-ZJU/Coco-LIC` at `4ead7e4`, no own commits yet). ROS Noetic, PCL 1.13, Ceres 2.0.
 Cross-algorithm plan: `notes/05-run-plan-coco.md` (git-ignored).
 
 Name clash: "COCO" (the dataset folder) and "Coco-LIC" (this algorithm) are unrelated.
@@ -137,7 +137,7 @@ Format: TUM (`t x y z qx qy qz qw`), body = Alphasense IMU frame (z down), so th
 
 ## Dockerfile (`algorithms/Coco-LIC/Dockerfile`)
 
-- Done: Coco-LIC pinned with `ARG COCO_LIC_REF=4ead7e4…` (the analysed commit; upstream HEAD moves with the Gaussian-LIC work).
+- Done: clones the `mw-Coco-LIC` fork, which holds the analysed commit `4ead7e4` (upstream HEAD moves with the Gaussian-LIC work).
 - Left as is: PCL 1.13.1 from source next to ROS's PCL 1.10 (`pcl_ros`). It is required by
   `find_package(PCL 1.13.0)`, but it is an ABI-mixing risk to watch at the first build.
 - Runs as root in `/root/catkin_coco`; built as `coco-lic_noetic`.
