@@ -1,0 +1,76 @@
+# SE(3)-LIVOM on BUNKER (Bunker DVI reg-1). Values and their sources: ../../NOTES.md (BUNKER section).
+# Same layout as ../coco.yaml.
+#
+# Sources:
+#   - algorithm values (downsample, max_iter, voxel_map, residual_floor, visual): comfort.yaml unchanged,
+#     except visual.grid_size (FAST-LIVO2 rule height / 17: 480 / 17)
+#   - IMU noise, LiDAR near cut, extrinsics, time offsets: ../../../FAST-LIVO2/config/bunker/fast_livo2.yaml;
+#     camera: steps/1_prepare_data/bunker_calibration.yaml (the raw D455F colour stream)
+#   - LiDAR noise: comfort.yaml's Livox Mid-360 values (GrandTour carries the same LiDAR)
+sensors:
+  imu:
+    acc_cov: 0.5
+    gyr_cov: 0.3             # FAST-LIVO2 bunker (avia.yaml value for the Livox built-in IMU)
+    b_acc_cov: 0.0001
+    b_gyr_cov: 0.0001
+
+  lidar:
+    min_range: 0.5           # FAST-LIVO2 bunker blind (Mid-360 blind zone)
+    point_filter_num: 1
+    range_cov: 0.02          # m
+    angle_cov: 0.15          # deg
+
+downsample:
+  resolution: 0.1
+  target_inliers: 2000
+  max_resolution: 0.5
+  start_resolution: 0.25
+
+max_iter: 5
+
+voxel_map:
+  resolution: 0.4
+  max_layer: 2
+  layer_size: [5, 5, 5, 5, 5]
+  max_point_size: 100
+  plane_threshold: 0.001
+
+  map_sliding_en: false
+  sliding_thresh: 8.0
+  half_map_size: 100
+
+residual_floor: 0.001
+
+visual:
+  enable: true
+  max_iter: 5
+  outlier_threshold: 500
+  img_point_cov: 10000
+  patch_size: 8
+  pyramid_levels: 4
+  grid_size: 28              # 480 / 17
+
+lvio:
+  lidar_topic: /lvio/points_xyzirt                       # Livox Mid-360, x y z intensity ring time (Step 1)
+  imu_topic: /livox/imu                                  # Livox built-in IMU, 200 Hz, in g (the core rescales)
+  image_topic: /d455f/color/image_raw/compressed         # D455F colour 15 Hz, raw (the runner undistorts it)
+  image_drop: [1, 3]         # 15 -> 10 Hz: drop 1 of every 3 (as FAST-LIVO2's topic_tools drop 1 3)
+  img_time_offset: -0.03     # D455F stamp - 0.03 s = LiDAR time (estimated, bunker_calibration.yaml)
+  imu_time_offset: 0.0
+  camera:                    # D455F colour, factory camera_info (bunker_calibration.yaml)
+    resolution: [640, 480]
+    intrinsics: [386.1224, 385.5966, 325.3496, 238.9214]   # fx, fy, cx, cy
+    distortion_model: plumb_bob
+    distortion_coeffs: [-0.0569539, 0.0654811, 0.0007867, 0.0003414, -0.0213012]   # k1 k2 p1 p2 k3
+  # T_imu_lidar (LiDAR in the Livox IMU frame): p_imu = R * p_lidar + T. Step 5 reads these two keys (export.yaml).
+  extrinsic_T: [-0.011, -0.02329, 0.04412]
+  extrinsic_R: [1, 0, 0,
+                0, 1, 0,
+                0, 0, 1]
+  # T_cam_lidar (LiDAR -> D455F colour optical): p_cam = Rcl * p_lidar + Pcl
+  Rcl: [-0.011442, -0.999841, -0.013662,
+         0.165756,  0.011577, -0.986099,
+         0.986100, -0.013548,  0.165597]
+  Pcl: [-0.044389, -0.138587, -0.065535]
+  backend: "threads=4"       # online backend as the COMFORT leaderboard entry (scripts/run.sh); null = off
+  map_voxel: 0.05            # m, result/map.pcd (Step 4 uses the same default)

@@ -1,0 +1,19 @@
+<launch>
+    <!-- LVIO benchmark: SE(3)-LIVOM on the BUNKER common bag (see ../../NOTES.md).
+         Livox Mid-360 (/lvio/points_xyzirt) + Livox IMU + raw D455F colour at 10 Hz, read by the runner from
+         the bag itself (offline, as ../se3_livom.launch). -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>
+    <arg name="out_dir" default="/lvio/out"/>
+
+    <!-- LIO OpenMP threads as the COMFORT leaderboard entry (scripts/run.sh: OMP 4 + backend threads=4) -->
+    <env name="OMP_NUM_THREADS" value="4"/>
+
+    <node pkg="se3_livom_lvio" type="run_common_bag.py" name="se3_livom" output="screen" required="true"
+          args="--bag $(arg input_bag) --config $(arg out_dir)/config/bunker/se3_livom.yaml --out $(arg out_dir)/result --rviz $(arg rviz)"/>
+
+    <group if="$(arg rviz)">
+        <node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" output="log"
+              args="-d $(arg out_dir)/config/se3_livom.rviz"/>
+    </group>
+</launch>

@@ -347,7 +347,8 @@ def write_summary(results, seqs, algos, has_reference):
              '- The reference is FARO without its points farther than the crop radius from the ground-truth path '
              '(`maps/reference/reference.json`); the maps are not cropped.',
              '- The maps are of different kinds (column "Map"): FAST-LIVO2\'s holds only points seen by the camera, '
-             'LVI-SAM\'s only its features, Coco-LIC\'s is rebuilt from the scans (Coco-LIC saves no map). '
+             'LVI-SAM\'s only its features, Coco-LIC\'s is rebuilt from the scans (Coco-LIC saves no map), '
+             'SE3-LIVOM\'s is its deskewed scans placed by the benchmark\'s runner (SE3-LIVOM saves no map). '
              'Recall and FARO → map depend on that as much as on accuracy.', '']
     for seq, dataset in seqs:
         if not has_reference[dataset]:
