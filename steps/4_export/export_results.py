@@ -142,10 +142,11 @@ def trajectory_from_odometry(bag, topic, stamp_from=None):
     stamp_from is for algorithms that stamp odometry with the publish time but publish a message with the
     measurement time in the same iteration (stamp_from first, then the odometry). The pairing is checked
     with the bag record times: at least 98 % of the odometry messages must arrive after their partner and
-    before the partner's successor, and the paired messages must be much closer in record time (median)
-    than the pairs shifted by one message, which are a whole iteration apart. Both hold however far the
+    before the partner's successor, and the paired messages must be clearly closer in record time (median
+    gap below 0.8 of the gap of the pairs shifted by one message either way). Both hold however far the
     algorithm falls behind real time, and the gap test also works when both messages arrive within
-    milliseconds (small clouds, e.g. a Livox Mid-360).
+    milliseconds (small clouds, e.g. a Livox Mid-360). A real off-by-one fails it: one of the two shifted
+    pairings is then the true one, and the closer one.
     """
     t, p, q, pub, rec, rec_from = [], [], [], [], [], []
     with AnyReader([bag]) as reader:
@@ -176,14 +177,16 @@ def trajectory_from_odometry(bag, topic, stamp_from=None):
     def median_gap(odom, other):
         return float(np.median(np.abs(odom - other))) / NS
 
-    # The pairs must be in record order, and much closer in record time than the pairs shifted by one
-    # message (which are a whole iteration apart). The ordering alone cannot tell a shift apart when both
-    # messages arrive within the tolerance (small clouds, e.g. a Livox Mid-360: median gap 0 ms).
+    # The pairs must be in record order, and clearly closer in record time than the pairs shifted by one
+    # message. The ordering alone cannot tell a shift apart when both messages arrive within the tolerance
+    # (small clouds, e.g. a Livox Mid-360: median gap 0 ms). Observed gap ratios: reg-1 0.00, stairs 0.33,
+    # COCO quads 0.50-0.67 (r3live behind real time publishes the dense Ouster cloud 30-40 ms after the
+    # odometry, of a ~100 ms iteration), so the limit is 0.8, not 0.5.
     paired = interleaved(rec, rec_from)
     gap = median_gap(rec, rec_from)
     gap_shifted = min(median_gap(rec[:-1], rec_from[1:]), median_gap(rec[1:], rec_from[:-1]))
     lag = (np.asarray(pub, dtype=np.int64) - np.asarray(t, dtype=np.int64)) / NS
-    if paired < 0.98 or gap >= 0.5 * gap_shifted or lag.min() < 0:
+    if paired < 0.98 or gap >= 0.8 * gap_shifted or lag.min() < 0:
         raise ExportError(f'{topic} and {stamp_from} do not pair 1:1: {paired:.1%} of the pairs are in record '
                           f'order; median record gap {gap * 1000:.1f} ms paired vs {gap_shifted * 1000:.1f} ms '
                           f'shifted by one; publish-minus-stamp min {lag.min():.3f} s')

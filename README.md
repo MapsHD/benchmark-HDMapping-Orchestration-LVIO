@@ -11,18 +11,29 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
 | FAST-LIVO2 | [mwlasiuk/mw-FAST-LIVO2](https://github.com/mwlasiuk/mw-FAST-LIVO2) |
 | r3live | [mwlasiuk/mw-r3live](https://github.com/mwlasiuk/mw-r3live) |
 | LVI-SAM | [mwlasiuk/mw-LVI-SAM](https://github.com/mwlasiuk/mw-LVI-SAM) |
-| Coco-LIC | [APRIL-ZJU/Coco-LIC](https://github.com/APRIL-ZJU/Coco-LIC) (pinned commit) |
+| Coco-LIC | [mwlasiuk/mw-Coco-LIC](https://github.com/mwlasiuk/mw-Coco-LIC) |
+| SE3-LIVOM | [mwlasiuk/mw-se3-livom-comfort](https://github.com/mwlasiuk/mw-se3-livom-comfort) |
 
-> **Status.** All five images build. Two datasets: **COCO** (Newer College) and **BUNKER** (Bunker DVI
-> reg-1, the LIO benchmark's dataset). BUNKER support (4 algorithms; COIN-LIO cannot run on a Livox)
-> is implemented but has not been run yet. COCO results (run of 2026-11-14):
-> - Coco-LIC on `quad-easy` and `quad-hard` stops with an OpenCV exception in its visual front end.
-> - r3live falls behind real time on `quad-easy` and `quad-medium`, so its trajectory ends 26 s
->   and 10 s before the bag (see the coverage in Steps 5 and 6).
+> **Status.** All six images build. The default dataset is **BUNKER** `reg-1` (Bunker DVI), the LIO
+> benchmark's sequence, with its HDMapping ground-truth session and FARO reference map; 5 algorithms
+> run on it (COIN-LIO cannot run on a Livox). **COCO** (Newer College, 4 sequences) is a second
+> dataset for all six algorithms, without a reference map.
 >
-> Steps 4–6 export every successful run (TUM trajectory, PLY map) and evaluate the trajectories
-> against the ground truth (APE/RPE with evo, coverage). Evaluating the maps needs a reference map
-> and is not part of the pipeline yet. Parameter tuning is still open.
+> SE3-LIVOM was added on 2026-12-01 and has so far run only on reg-1 and quad-easy:
+> - reg-1: APE 0.050 m, the lowest so far;
+> - quad-easy: APE 0.069 m.
+>
+> Full run of 2026-11-21 (before SE3-LIVOM):
+> - reg-1: all 4 algorithms ran and were evaluated.
+> - Coco-LIC on `quad-hard` (sometimes `quad-easy`) stops with an OpenCV exception in its visual
+>   front end.
+> - r3live falls behind real time on the COCO quads; its Step 4 export check was too strict for
+>   that and has been fixed (re-run Step 4 for r3live on the quads).
+>
+> Steps 4–9 export every successful run (TUM trajectory, PLY map) and evaluate the trajectories
+> against the ground truth (APE/RPE with evo, coverage). On BUNKER they also register the maps to the
+> ground-truth frame with HDMapping, compare them with the FARO map (Chamfer, Hausdorff, precision,
+> recall, F-score) and render both side by side, as LIO Steps 7–9. Parameter tuning is still open.
 
 ## Contents
 
@@ -38,6 +49,9 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
   - [Step 4 Export trajectories and maps](#step-4-export-trajectories-and-maps)
   - [Step 5 Evaluate the trajectories](#step-5-evaluate-the-trajectories)
   - [Step 6 Ground-truth coverage](#step-6-ground-truth-coverage)
+  - [Step 7 Register the maps to the ground-truth frame](#step-7-register-the-maps-to-the-ground-truth-frame)
+  - [Step 8 Evaluate the maps against the reference](#step-8-evaluate-the-maps-against-the-reference)
+  - [Step 9 Visual comparison](#step-9-visual-comparison)
 - [3. Algorithms and their inputs](#3-algorithms-and-their-inputs)
 - [4. Results](#4-results)
 - [5. Adding an algorithm](#5-adding-an-algorithm)
@@ -48,10 +62,10 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
 ```text
 .
 ├── algorithms.conf                 # algorithms: distro | dir | id | input | datasets
-├── sequences.conf                  # sequences: id | original bag
+├── sequences.conf                  # sequences: id | dataset | original bag
 ├── algos_lib.sh                    # readers for both .conf files (ONLY_ALGOS / ONLY_SEQUENCES)
-├── start_benchmark.sh              # validate.sh, then Steps 1-4 in one go
-├── validate.sh                     # checks Docker and the COCO dataset (read-only)
+├── start_benchmark.sh              # validate.sh, then Steps 1-9 in one go
+├── validate.sh                     # checks Docker and the datasets (read-only)
 ├── clean.sh                        # removes the outputs of all steps (asks first)
 ├── steps/
 │   ├── 1_prepare_data/             # Step 1: original bag -> common ROS 1 bag
@@ -72,11 +86,22 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
 │   │   ├── evaluate_trajectories.sh
 │   │   ├── evaluate_trajectories.py
 │   │   └── Dockerfile              #   helper image lvio-eval (Steps 5 and 6)
-│   └── 6_overlap/                  # Step 6: ground-truth coverage
-│       ├── overlap.sh
-│       └── overlap.py
+│   ├── 6_overlap/                  # Step 6: ground-truth coverage
+│   │   ├── overlap.sh
+│   │   └── overlap.py
+│   ├── 7_register_maps/            # Step 7: maps -> ground-truth frame (HDMapping, as LIO Step 7)
+│   │   ├── register_maps.sh
+│   │   ├── register_maps.py        #   writes each run as an HDMapping session, runs and checks the tool
+│   │   └── Dockerfile              #   helper image lvio-registration (HDMapping built from source)
+│   ├── 8_evaluate_maps/            # Step 8: maps vs the FARO reference (MapsHD metrics, as LIO Step 8)
+│   │   ├── evaluate_maps.sh
+│   │   ├── evaluate_maps.py
+│   │   └── Dockerfile              #   helper image lvio-maps (point_clouds_evaluation, open3d)
+│   └── 9_compare_maps/             # Step 9: renders of the reference and the maps (as LIO Step 9)
+│       ├── compare_maps.sh
+│       └── Dockerfile              #   helper image lvio-compare (cloud_visual_compare, OpenCL)
 ├── common/                         # generic Docker / ROS 1 session used by every run.sh
-│   └── lvio_py/                    #   Python shared by Steps 4-6 (TUM files, poses, results layout)
+│   └── lvio_py/                    #   Python shared by Steps 4-8 (TUM files, poses, results layout)
 ├── algorithms/<ALGORITHM>/
 │   ├── Dockerfile
 │   ├── run.sh                      # one run: run.sh <common_bag> <output_dir>
@@ -97,21 +122,11 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
 `steps/1_prepare_data/<dataset>_calibration.yaml` (calibration, rectified camera, ground truth).
 [algorithms.conf](algorithms.conf) lists the datasets each algorithm runs on.
 
-**COCO**: four sequences of the
-[Newer College Dataset, Multi-Cam extension (2021)](https://ori-drs.github.io/newer-college-dataset/multi-cam/).
-They were recorded with an Ouster OS0-128 LiDAR and an Alphasense Core (4 cameras + IMU).
-Place the original bags in `datasets/COCO/` under the names listed in sequences.conf.
-
-| Sequence | Bag | Duration |
-| --- | --- | --- |
-| quad-easy | `2021-07-01-10-37-38-quad-easy-004.bag` | 199 s |
-| quad-medium | `2021-07-01-11-31-35_0-quad-medium-001.bag` | 191 s |
-| quad-hard | `2021-07-01-11-35-14_0-quad-hard-002.bag` | 188 s |
-| stairs | `2021-07-01-10-40-50_0-stairs-003.bag` | 119 s |
-
-**BUNKER**: `reg-1` of the [Bunker DVI dataset](https://charleshamesse.github.io/bunker-dvi-dataset),
-the LIO benchmark's dataset (`reg-1.bag`, 48 GB, 348 s). It was recorded with a Livox Mid-360, an
-Alphasense Core, a RealSense D455F and an Azure Kinect.
+**BUNKER (default dataset)**: `reg-1` of the
+[Bunker DVI dataset](https://charleshamesse.github.io/bunker-dvi-dataset), the LIO benchmark's
+dataset (`reg-1.bag`, 48 GB, 348 s), with the same ground truth and reference map as there. Only
+this dataset has a ground-truth session and a reference map, so the map steps (Step 7 on) run on it
+alone. It was recorded with a Livox Mid-360, an Alphasense Core, a RealSense D455F and an Azure Kinect.
 - **Copy:** copy `reg-1.bag`, `HDMappingGroundTruth/` and `TLS-FARO-Focus/` into `datasets/BUNKER/`
   (from `~/hdmapping-benchmark/data/` if the LIO benchmark is set up).
 - **Sensors used** (one camera and one IMU for every algorithm): the Livox Mid-360 LiDAR, its
@@ -120,17 +135,33 @@ Alphasense Core, a RealSense D455F and an Azure Kinect.
   LiDAR → camera extrinsic and the camera time offset were estimated from the data: D455F depth
   frames, placed with the ground-truth poses, were registered to the FARO map (median residual
   1.1 cm). Details are in `bunker_calibration.yaml`.
-- **Ground truth:** the LIO benchmark's HDMapping session, about 200 Hz, starting about 20 s after
-  the bag.
-- **Reference map:** the FARO laser scan (for future map evaluation).
+- **Ground truth:** the LIO benchmark's HDMapping session (`HDMappingGroundTruth/lio_result_0/`),
+  about 200 Hz, starting about 20 s after the bag. Steps 5–6 use its TUM export; Step 7 registers
+  every map to the session itself (`session.mjs`), as LIO Step 7.
+- **Reference map:** the FARO laser scan `TLS-FARO-Focus/`, in the ground-truth frame (for the map
+  metrics and renders, Steps 8–9). The `.pcd` holds the same points as the `.laz` and is the one read.
+
+**COCO**: four sequences of the
+[Newer College Dataset, Multi-Cam extension (2021)](https://ori-drs.github.io/newer-college-dataset/multi-cam/).
+They were recorded with an Ouster OS0-128 LiDAR and an Alphasense Core (4 cameras + IMU).
+Place the original bags in `datasets/COCO/` under the names listed in sequences.conf. There is no
+ground-truth session or public reference map, so Step 7 lists COCO as `n/a`.
+
+| Sequence | Bag | Duration |
+| --- | --- | --- |
+| quad-easy | `2021-07-01-10-37-38-quad-easy-004.bag` | 199 s |
+| quad-medium | `2021-07-01-11-31-35_0-quad-medium-001.bag` | 191 s |
+| quad-hard | `2021-07-01-11-35-14_0-quad-hard-002.bag` | 188 s |
+| stairs | `2021-07-01-10-40-50_0-stairs-003.bag` | 119 s |
 
 ## Prerequisites
 
 - Linux with Bash and Docker; your user must be able to run `docker` without `sudo`.
   ROS is **not** needed on the host.
 - Internet access for the image builds (algorithm sources are cloned from GitHub).
-- Disk space: about **65 GB** for the four common bags (uncompressed), plus 6–9 GB per algorithm
-  image (≈ 36 GB for all five).
+- Disk space: about **65 GB** for the common bags (uncompressed), plus 6–9 GB per algorithm
+  image (≈ 43 GB for all six), and 15 GB for the images of Steps 7-9 (HDMapping 9.7 GB). Steps 8-9
+  write about 2.2 GB per BUNKER sequence (the reference PLY and the renders).
 - An X session: every run shows RViz by default, and the containers use your display
   (`xhost +local:docker`, from `x11-xserver-utils`). For headless runs, pass `--no-rviz`.
 - Optional: for Step 1 without Docker (`--no-docker`), Python 3 with
@@ -142,9 +173,11 @@ Alphasense Core, a RealSense D455F and an Azure Kinect.
 - Docker: the `docker` command, a running daemon, and access without `sudo`;
 - every original bag of [sequences.conf](sequences.conf) is in `datasets/<dataset>/` and is a
   readable ROS 1 bag;
-- the ground truth of every sequence (Steps 5 and 6) is there:
+- the ground truth of every sequence (Steps 5-9) is there:
   - COCO: `ground_truth/gt-nc-<sequence>.csv` with its `#sec,nsec,…` header;
-  - BUNKER: `HDMappingGroundTruth/lio_result_0/lio_result_0_trajectory_tum.txt`.
+  - BUNKER: `HDMappingGroundTruth/lio_result_0/lio_result_0_trajectory_tum.txt`, and the
+    ground-truth session `session.mjs` next to it with every LAZ chunk it lists (Step 7), and the
+    FARO map `TLS-FARO-Focus/map_gt_0.01.pcd` as a binary PCD (Steps 8-9).
 
 It changes nothing and exits 1 if a check fails. `start_benchmark.sh` runs it before Step 1;
 run it yourself when you run the steps one by one. It honours `ONLY_SEQUENCES` and takes
@@ -155,10 +188,10 @@ run it yourself when you run the steps one by one. It honours `ONLY_SEQUENCES` a
 ```
 
 [clean.sh](clean.sh) removes what the steps produced:
-- this benchmark's Docker images: `lvio-prepare`, `lvio-eval` and the five `<id>_<distro>` images,
-  no others;
+- this benchmark's Docker images: `lvio-prepare`, `lvio-eval`, `lvio-registration`, `lvio-maps`,
+  `lvio-compare` and the `<id>_<distro>` image of every algorithms.conf row, no others;
 - the common bags of Step 1 (`datasets/<dataset>/common-ros1/`: about 59 GB for COCO, 5 GB for BUNKER);
-- the results of Steps 3 to 6 (everything in `results/`).
+- the results of Steps 3 to 9 (everything in `results/`).
 
 It keeps:
 - the original bags, `cam_calibration/` and `ground_truth/`;
@@ -185,6 +218,9 @@ chmod +x start_benchmark.sh validate.sh clean.sh algos_lib.sh common/*.sh \
     steps/4_export/export.sh steps/4_export/export_results.py \
     steps/5_evaluate_trajectories/evaluate_trajectories.sh steps/5_evaluate_trajectories/evaluate_trajectories.py \
     steps/6_overlap/overlap.sh steps/6_overlap/overlap.py \
+    steps/7_register_maps/register_maps.sh steps/7_register_maps/register_maps.py \
+    steps/8_evaluate_maps/evaluate_maps.sh steps/8_evaluate_maps/evaluate_maps.py \
+    steps/9_compare_maps/compare_maps.sh \
     algorithms/*/run.sh algorithms/LVI-SAM/lvio/lvio_imu_virtual_frame.py
 ```
 
@@ -199,7 +235,7 @@ the `id` column of [sequences.conf](sequences.conf). An unknown id aborts and pr
 ```shell
 ./start_benchmark.sh                       # all algorithms, all sequences
 ./start_benchmark.sh fast-livo2 r3live     # only these algorithms
-ONLY_SEQUENCES="stairs" ./start_benchmark.sh --no-rviz   # headless
+ONLY_SEQUENCES="reg-1" ./start_benchmark.sh --no-rviz    # only the default dataset (LIO's reg-1), headless
 ```
 
 `start_benchmark.sh` first runs `validate.sh` and stops if it fails. Unless `--no-rviz` is
@@ -207,15 +243,20 @@ given, it also stops at once when there is no X display.
 
 | Argument | Purpose | Default |
 | --- | --- | --- |
-| `algorithm-id ...` | restrict Steps 2-6 to these algorithms | all |
+| `algorithm-id ...` | restrict Steps 2-9 to these algorithms | all |
 | `--force` | Step 3: delete and redo existing results | skip existing |
 | `--no-rviz` | Step 3: run without RViz (headless) | RViz shown |
 | `--rate RATE` | Step 3: `rosbag play` rate | `1.0` |
-| `ONLY_SEQUENCES` | restrict Steps 1 and 3-6 to these sequences | all |
+| `--bucket-size METERS` | Step 7: downsampling bucket of the registration | `0.05` |
+| `--voxel-size METERS` | Step 8: voxel filter of both clouds (0 = none) | `0.05` |
+| `--threshold METERS` | Step 8: precision/recall distance | `0.05` |
+| `ONLY_SEQUENCES` | restrict Steps 1 and 3-9 to these sequences | all |
 
 Step 1 always keeps existing common bags, and Step 4 existing exports. Use the step scripts
-directly to rebuild them. Steps 5 and 6 always recompute (seconds). Steps 4-6 also run when some
-Step 3 runs failed (they skip those and list them as missing), but not after Ctrl-C.
+directly to rebuild them. Steps 5-9 always recompute: seconds for Steps 5-7, about a minute per
+sequence for Steps 8 and 9. The first run of Steps 7-9 builds their images (HDMapping about 6 min,
+the others 1-2 min). Steps 4-9 also run when some Step 3 runs failed (they skip those and list
+them as missing), but not after Ctrl-C.
 
 ## Step 1 Prepare the common bags
 
@@ -258,9 +299,9 @@ own `input` kind.
 | --- | --- | --- |
 | `/os_cloud_node/points` | original Ouster cloud, organized 128 × 1024 | COIN-LIO, FAST-LIVO2, r3live |
 | `/os_cloud_node/imu` | original Ouster IMU, 100 Hz | COIN-LIO, r3live |
-| `/alphasense_driver_ros/imu` | original Alphasense IMU, 200 Hz | FAST-LIVO2, LVI-SAM, Coco-LIC |
-| `/alphasense_driver_ros/cam0/compressed` | original cam0 fisheye, JPEG, 30 Hz | FAST-LIVO2, LVI-SAM |
-| `/lvio/points_xyzirt` | **derived**: the Ouster cloud in Velodyne layout (`x y z intensity` f32, `ring` u16, `time` f32 s from scan start), zero returns removed, sorted by time | LVI-SAM, Coco-LIC |
+| `/alphasense_driver_ros/imu` | original Alphasense IMU, 200 Hz | FAST-LIVO2, LVI-SAM, Coco-LIC, SE3-LIVOM |
+| `/alphasense_driver_ros/cam0/compressed` | original cam0 fisheye, JPEG, 30 Hz | FAST-LIVO2, LVI-SAM, SE3-LIVOM |
+| `/lvio/points_xyzirt` | **derived**: the Ouster cloud in Velodyne layout (`x y z intensity` f32, `ring` u16, `time` f32 s from scan start), zero returns removed, sorted by time | LVI-SAM, Coco-LIC, SE3-LIVOM |
 | `/lvio/cam0_rect/compressed` | **derived**: cam0 undistorted to a pinhole camera (720 × 540, fx 272.29, fy 273.70, cx 357.52, cy 255.50, no distortion), JPEG, 30 Hz | r3live, Coco-LIC |
 
 The raw Ouster packets and cameras 1, 3 and 4 are dropped. Derived messages keep the header and
@@ -293,7 +334,7 @@ Each `algorithms/<dir>/Dockerfile` is built as `<id>_<distro>`:
 | `fast-livo2_noetic` | Ubuntu 20.04, ROS Noetic | Sophus `a621ff`, `rpg_vikit`, `empy==3.3.4`; links its `Log/result/` to the run's `result/` (native TUM trajectory) |
 | `r3live_noetic` | Ubuntu 20.04, ROS Noetic | patches `Lidar_offset_to_IMU` to the Ouster value; adds `xvfb` (r3live always opens a GUI window) |
 | `lvi-sam_melodic` | Ubuntu 18.04, ROS Melodic | GTSAM 4.0 PPA, Ceres 1.14, `imu_filter_madgwick`, IMU adapter script |
-| `coco-lic_noetic` | Ubuntu 20.04, ROS Noetic | Ceres 2.0, PCL 1.13.1 from source, Coco-LIC pinned to `4ead7e4` |
+| `coco-lic_noetic` | Ubuntu 20.04, ROS Noetic | Ceres 2.0, PCL 1.13.1 from source; patches the Livox tag filter to accept Mid-360 points |
 
 | Argument or setting | Purpose | Default |
 | --- | --- | --- |
@@ -316,14 +357,16 @@ bag mounted read-only and `results/<sequence>/<id>/` mounted as the output:
 - **play mode** (COIN-LIO, FAST-LIVO2, r3live, LVI-SAM): `roslaunch` the algorithm, `rosbag record`
   its output topics, `rosbag play --clock` only the topics it needs, wait 10 s, stop the recorder,
   then stop the algorithm with SIGINT, allowing up to 180 s for map saving.
-- **offline mode** (Coco-LIC): the algorithm reads the bag file itself and exits when done.
+- **offline mode** (Coco-LIC, SE3-LIVOM): the algorithm reads the bag file itself and exits when done.
+  SE3-LIVOM has no ROS node: roslaunch starts the benchmark's runner
+  (`algorithms/SE3-LIVOM/lvio/`), which feeds the common bag to its Python core.
 
 A run's status (`ok` / `failed` / `interrupted`) is checked, not assumed. A run **fails** if:
 - `rosbag play` reports an error (`[FATAL]`, `ROSLZ4_…`, bag exceptions);
 - the algorithm exits before the end of the bag;
 - nothing was recorded on its output topics;
 - a result file the algorithm writes itself is missing (`LVIO_RESULT_GLOB`: the trajectory files of
-  FAST-LIVO2 and Coco-LIC).
+  FAST-LIVO2, Coco-LIC and SE3-LIVOM).
 
 The `[lvio] FAILED: ...` lines say why.
 
@@ -411,6 +454,7 @@ results/<sequence>/<id>/export/
 | r3live | `/aft_mapped_to_init` with the stamp of the paired `/cloud_registered`, `world` → Ouster IMU, 10 Hz | sum of `/cloud_registered` (dense scans, no colour) |
 | LVI-SAM | `/lvi_sam/lidar/mapping/odometry`, `odom` → LiDAR, 5 Hz; keyframes from the last `/lvi_sam/lidar/mapping/path` | its own `lvi_sam_map/cloudGlobal.pcd`: features of the loop-closed keyframes, so sparser than the others |
 | Coco-LIC | its own TUM file `data/<sequence>_LICO.txt`, `map` → Alphasense IMU, 100 Hz | **rebuilt** (Coco-LIC saves no map): the common bag's `/lvio/points_xyzirt` scans, each point placed with the trajectory at its own time and the LiDAR–IMU extrinsic of the run's `config/coco/lidar.yaml` |
+| SE3-LIVOM | its runner's TUM file `result/trajectory_imu.tum` (frontend, image time), first IMU pose → Alphasense IMU, 10 Hz; the online backend's `result/trajectory_backend_imu.tum` as extra `backend` | its runner's `result/map.pcd`: every deskewed scan (full density) placed with its frontend pose, 5 cm voxel centroids, no attribute |
 
 - **Timestamps.** FAST-LIVO2 and r3live stamp `/aft_mapped_to_init` with the publish time
   (`ros::Time::now()`), which lags the measurement. For r3live the lag is a median of 0.13–4.6 s per
@@ -546,6 +590,204 @@ Output:
 
 Arguments: `--results-dir`, `--data-dir`, `--max-gap` (as Step 5), `ONLY_ALGOS`, `ONLY_SEQUENCES`.
 
+## Step 7 Register the maps to the ground-truth frame
+
+```shell
+./steps/7_register_maps/register_maps.sh
+ONLY_ALGOS="fast-livo2" ./steps/7_register_maps/register_maps.sh --bucket-size 0.025
+```
+
+Moves every run's Step 4 map into the ground-truth frame (on BUNKER that is also the FARO frame),
+as the LIO benchmark's Step 7: same tool, same settings. It runs only on datasets whose
+`<dataset>_calibration.yaml` names a ground-truth session (`ground_truth.session`, BUNKER); the other
+sequences and the algorithms that do not support a dataset are `n/a`.
+
+**The tool.** HDMapping's `session_to_session_rigid_registration`, built from source at a pinned
+commit into the `lvio-registration` image (LIO's Dockerfile; the first build takes about 6 min with 2 jobs, 9.7 GB).
+It takes two HDMapping sessions: the ground-truth session (target) and the run's session (source).
+1. It pairs each source trajectory node with the first target node at or after its stamp
+   (`std::lower_bound`, no interpolation; the ground truth runs at 200 Hz).
+2. It fits one rigid transform to the paired positions (100 Gauss-Newton iterations, unweighted).
+3. It saves the source session's points, decimated with `--bucket-size` and moved by the
+   transform, as `registered.laz`.
+
+**The source session.** The LIO benchmark's algorithms write HDMapping sessions with their own
+converters; ours do not, so Step 7 writes one per run in `session/`:
+- `scan_lio_0.laz`: the Step 4 map, relative to the first pose. One chunk, since the map is one
+  merged cloud. Intensity is the map's (the luminance for FAST-LIVO2's RGB map); there are no point
+  times, so the LAZ timestamps are 0.
+- `trajectory_lio_0.csv`: the Step 4 trajectory, converted to the ground truth's body frame exactly
+  as in Step 5 (`T_world_body · T_body_lidar · T_lidar_gt`).
+- `lio_initial_poses.reg`, `poses.reg` and `session.json`, with relative paths, so the session also
+  opens in HDMapping.
+
+Two inputs differ from LIO's sessions, so that the tool gets the input it assumes:
+- **Only nodes inside the ground-truth time span.** `lower_bound` pairs every node before the first
+  ground-truth stamp with the first ground-truth pose. On reg-1 every run starts about 20 s
+  (about 200 nodes, up to 4.1 m of motion) before the ground truth. With those nodes, the fit on
+  LIO's own fast-lio trajectory gives the 0.35 m residual in LIO's `registration.log`; without
+  them it gives 0.146 m RMSE, LIO's evo APE for that run. Nodes after the ground truth ends are
+  skipped by the tool anyway.
+- **The ground truth's body frame** (the LiDAR) instead of the algorithm's body frame (mostly the
+  IMU), so that the fit compares positions of the same point.
+
+**Checks.** As LIO's `validate_registration.py`:
+- the exit code, and failure messages in the tool's log (HDMapping can exit 0 after a solver or LAZ
+  error);
+- the completion line, both sanity-check trajectories and a valid LAZ header with points.
+
+Added:
+- the residual of the fit, recomputed from the logged transform (the log's "RMSE" is the mean
+  distance);
+- the shift of the map points against Step 5's Umeyama alignment of the same trajectory. Both
+  should agree to millimetres, because the inputs are the same and only the pairing differs.
+
+On reg-1 (2026-11-21), the fit RMSE of every run equals its Step 5 APE (0.064 / 0.202 / 0.463 /
+0.282 m for FAST-LIVO2 / r3live / LVI-SAM / Coco-LIC), and the maps land within 2 mm of where
+Step 5's alignment puts them. The registered points are the session points moved by the logged
+transform, within the 0.1 mm LAZ resolution. The 5 cm bucket keeps 70–73 % of the (already
+5 cm-voxelised) dense maps and 97 % of LVI-SAM's sparse feature map.
+
+```text
+results/
+├── evaluation/
+│   ├── registration_summary.csv    one row per (sequence, algorithm): status, map, nodes, fit, vs Step 5
+│   └── registration_summary.md     one table per registered sequence
+└── <sequence>/evaluation/registration/<id>/
+    ├── session/                    the HDMapping session written from the Step 4 map and trajectory
+    ├── registered.laz              the map in the ground-truth frame (bucket-decimated)
+    ├── registration.log            the tool's output, with the command line
+    ├── sanity_check_trg.txt        ground-truth session positions (written by the tool)
+    ├── sanity_check_src.txt        the run's positions after the transform (written by the tool)
+    └── registration.json           status, inputs, transform, fit, comparison with Step 5
+```
+
+| Argument or setting | Purpose | Default |
+| --- | --- | --- |
+| `--results-dir DIR` | results of Steps 3-5 | `results` |
+| `--data-dir DIR` | folder holding the dataset folders | `datasets` |
+| `--bucket-size METERS` | downsampling bucket of both sessions (as LIO) | `0.05` |
+| `HDMAPPING_BUILD_JOBS` | compile jobs of the image build (as LIO; another value rebuilds) | `2` |
+| `ONLY_ALGOS`, `ONLY_SEQUENCES` | redo only these runs (the summary keeps every run registered so far) | all |
+
+## Step 8 Evaluate the maps against the reference
+
+```shell
+./steps/8_evaluate_maps/evaluate_maps.sh
+./steps/8_evaluate_maps/evaluate_maps.sh --voxel-size 0.1 --threshold 0.1
+```
+
+Compares every registered map (Step 7) with the reference map of its dataset
+(`ground_truth.reference_map`; BUNKER: the FARO scan), with the LIO benchmark's metric code:
+MapsHD [point_clouds_evaluation](https://github.com/MapsHD/point_clouds_evaluation)
+(`pointcloud_metrics.py`, open3d 0.19 + scipy, installed from its lock file at a pinned commit).
+It is called as LIO's Step 8 calls it (`python -m pointcloud_metrics <reference> <map> --threshold T
+--voxel-size V`) and returns:
+
+| Metric | Meaning |
+| --- | --- |
+| Precision | share of map points closer than the threshold to FARO (strict `<`) |
+| Recall | share of FARO points closer than the threshold to the map |
+| F-score | 2 P R / (P + R) |
+| Chamfer | mean of the two mean nearest-neighbour distances; also each direction: map → FARO (accuracy), FARO → map (completeness) |
+| Hausdorff | the largest nearest-neighbour distance either way |
+| RMSE | FARO → map nearest-neighbour RMSE (the point counts differ) |
+
+Both clouds are voxel-filtered first (open3d, centroid per voxel). As in LIO, the tool's precision
+and recall are swapped back: its first cloud is the reference, but its precision helper treats the
+first cloud as the prediction.
+
+**Reference** (once per sequence, reused while its inputs are unchanged):
+- the FARO points farther than `--reference-radius` (20 m, 3D) from the ground-truth path are left
+  out; the maps are never cropped;
+- on reg-1 this drops exactly one point, at z = −54 m and 68 m from the path. In LIO's Step 8 that
+  one point sets the Hausdorff distance of every algorithm (about 59 m for all);
+- the PCD is read directly (no HDMapping `laz_to_ply`); its grey `rgb` becomes the intensity.
+
+**The maps are of different kinds** (`map` in `export.json`, shown in the summary). This affects
+recall and FARO → map as much as accuracy does:
+- FAST-LIVO2's holds only points seen by the camera;
+- LVI-SAM's holds only its features;
+- Coco-LIC's is rebuilt from the scans, since Coco-LIC saves no map.
+
+About 6 % of FARO (areas no run observed) is more than 1 m from every map.
+
+reg-1, 2026-11-21 (defaults):
+
+| Algorithm | Map | Precision | Recall | F-score | Chamfer [m] | map → FARO [m] | FARO → map [m] | Hausdorff [m] |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fast-livo2 | accumulated (camera view) | 0.707 | 0.404 | 0.514 | 0.347 | 0.051 | 0.643 | 13.4 |
+| r3live | accumulated | 0.241 | 0.270 | 0.255 | 0.211 | 0.153 | 0.270 | 18.4 |
+| lvi-sam | native (features) | 0.199 | 0.055 | 0.086 | 0.365 | 0.258 | 0.472 | 17.0 |
+| coco-lic | reconstructed | 0.202 | 0.277 | 0.234 | 0.243 | 0.187 | 0.300 | 18.7 |
+
+The Hausdorff distances of 13-19 m come from map parts outside the area FARO scanned: every map
+reaches y ≈ 35 m, while FARO ends at y = 18.9 m. These numbers are not comparable with LIO's Step 8
+table, whose registration carries an error (see Step 7) and which was run at 0.10 m.
+
+```text
+results/
+├── evaluation/
+│   └── map_summary.{csv,md,tex}    one row per (sequence, algorithm); md/tex: one table per sequence
+└── <sequence>/evaluation/maps/
+    ├── reference/faro.ply          the cropped reference (x y z intensity, full resolution, ~450 MB)
+    ├── reference/reference.json    its source, crop and point counts
+    └── <id>/
+        ├── registered.ply          the Step 7 map as PLY (x y z intensity)
+        ├── evaluation.log          the metric tool's output, with the command line
+        ├── upstream_metrics.json   the tool's own result
+        └── metrics.json            status, point counts, settings, metrics (precision/recall swapped back)
+```
+
+| Argument or setting | Purpose | Default |
+| --- | --- | --- |
+| `--results-dir DIR`, `--data-dir DIR` | as Step 7 | `results`, `datasets` |
+| `--voxel-size METERS` | voxel filter of both clouds; `0` = none | `0.05` (as LIO) |
+| `--threshold METERS` | precision/recall distance | `0.05` (as LIO) |
+| `--reference-radius METERS` | keep the reference within this distance of the ground-truth path; `0` = all (as LIO) | `20` |
+| `ONLY_ALGOS`, `ONLY_SEQUENCES` | redo only these runs (the summary keeps every run evaluated so far) | all |
+
+It takes about a minute for reg-1: the reference crop (30 s, once) and about 8 s per map.
+
+## Step 9 Visual comparison
+
+```shell
+./steps/9_compare_maps/compare_maps.sh
+./steps/9_compare_maps/compare_maps.sh --opencl cpu --resolution 4096
+```
+
+Renders the Step 8 reference and every map Step 8 evaluated (`status` ok, in `algorithms.conf`
+order) from the same 14 orthographic views, framed on the reference, and builds one mosaic per view.
+It uses `cloud_visual_compare`, as the LIO benchmark's Step 9: the same Dockerfile, with the
+renderer pinned to a commit of the branch LIO builds, and its default options except
+`--resolution`. It computes no metrics.
+
+**OpenCL device** (`--opencl`; as LIO):
+- `auto` (the default) tries an NVIDIA GPU, then Intel or AMD GPUs from `/dev/dri`, then the PoCL
+  CPU device.
+- Unlike LIO, the NVIDIA runtime is first tested with a container start. It can be registered while
+  its driver is not loaded, and then every container fails.
+- The renderer picks the device with the largest single allocation. On this machine that was PoCL
+  on the CPU (16 GiB): reg-1 took 100 s at 8192 px.
+
+r3live's map has no intensity (all 0), so it renders flat.
+
+```text
+results/<sequence>/evaluation/visual/      (replaced on every run; about 1.7 GB for reg-1)
+├── full/<cloud>_<view>.png               every render: reference_* and <id>_* for 14 views
+├── tile/                                 the mosaic tiles
+├── mosaic/<view>.png                     reference and maps side by side, one per view
+└── compare.log                           the renderer's output (device, framing, timings)
+```
+
+| Argument or setting | Purpose | Default |
+| --- | --- | --- |
+| `--results-dir DIR` | results of Steps 3-8 | `results` |
+| `--resolution PX` | size of each render along its longer side (1024-65535) | `8192` (as LIO) |
+| `--opencl MODE` | `auto`, `nvidia`, `intel`, `amd` or `cpu` | `auto` |
+| `HDMAPPING_BUILD_JOBS` | compile jobs of the image build | `2` |
+| `ONLY_ALGOS`, `ONLY_SEQUENCES` | render only these maps / sequences | all |
+
 # 3. Algorithms and their inputs
 
 Each algorithm gets what it uses: an IMU only where it uses one, the camera form it supports, and
@@ -558,9 +800,10 @@ the image rate it was designed for. Details and code references: `algorithms/<AL
 | r3live | Ouster | Ouster (r3live has no LiDAR–IMU rotation) | cam0 rectified | 15 Hz (keep 1 of 2) |
 | LVI-SAM | XYZIRT | Alphasense, rotated into LVI-SAM's expected axes, + madgwick orientation | cam0 fisheye (`KANNALA_BRANDT`), raw | 30 Hz (internal 20 Hz) |
 | Coco-LIC | XYZIRT | Alphasense | cam0 rectified | 10 Hz (uses 1 image per 0.1 s itself) |
+| SE3-LIVOM | XYZIRT | Alphasense | cam0 fisheye, raw (undistorted by its own loader) | 10 Hz (keep 1 of 3; the image stamps are its epochs) |
 
 **BUNKER** (`config/bunker/` of each algorithm). The camera is always the D455F colour stream,
-undistorted; the IMU is always the Livox Mid-360's own.
+undistorted (SE3-LIVOM: raw, it undistorts the image itself); the IMU is always the Livox Mid-360's own.
 
 | Algorithm | LiDAR | IMU | Camera | Image rate |
 | --- | --- | --- | --- | --- |
@@ -569,6 +812,7 @@ undistorted; the IMU is always the Livox Mid-360's own.
 | r3live | Livox CustomMsg (`lidar_type` 1); the front end's "x > 0.7 m" filter is patched to a range check | Livox | D455F rectified | 15 Hz (all) |
 | LVI-SAM (experimental) | XYZIRT, 4 × 6000 range image (as the LIO benchmark's LIO-SAM Mid-360 config) | Livox × 9.80665, rotated into LVI-SAM's axes, + madgwick | D455F rectified, `PINHOLE` | 15 Hz |
 | Coco-LIC | Livox CustomMsg (`is_livox`); its tag filter is patched to accept Mid-360 points | Livox (`if_normalized`) | D455F rectified | 15 Hz in (uses 1 image per 0.1 s) |
+| SE3-LIVOM | XYZIRT | Livox (g, scaled by the core) | D455F raw, `plumb_bob` (undistorted by its own loader) | 10 Hz (drop 1 of 3) |
 
 The extrinsics (Livox IMU ↔ LiDAR from the Mid-360 manual; LiDAR ↔ camera and the camera time
 offset of −0.03 s estimated from the data) are in
@@ -587,7 +831,8 @@ The IMU–IMU rotation was checked against the bag data (within 1°).
 results/
 ├── run_summary.csv                               Step 3: one line per run
 ├── export_summary.csv                            Step 4: one line per export
-├── evaluation/                                   Steps 5-6: trajectory_summary.*, overlap_summary.*
+├── evaluation/                                   Steps 5-8: trajectory_summary.*, overlap_summary.*,
+│                                                 registration_summary.*, map_summary.*
 └── <sequence>/
     ├── coin-lio/      recorded-coin-lio.bag      /Odometry, /cloud_registered
     ├── fast-livo2/    recorded-fast-livo2.bag    /aft_mapped_to_init, /cloud_registered
@@ -597,7 +842,9 @@ results/
     │                                             's' is pressed in its control panel (not with --no-rviz)
     ├── lvi-sam/       recorded-lvi-sam.bag       /lvi_sam/lidar/mapping/{odometry,path,cloud_registered}
     │                  lvi_sam_map/               PCD map saved on shutdown
-    └── coco-lic/      data/<sequence>_*.txt      TUM trajectory (no map is saved)
+    ├── coco-lic/      data/<sequence>_*.txt      TUM trajectory (no map is saved)
+    └── se3-livom/     result/                    the runner's trajectory_imu.tum (frontend),
+                                                  trajectory_backend_imu.tum, map.pcd, timing.csv, summary.txt
 ```
 
 Every folder also contains:
@@ -608,12 +855,11 @@ Every folder also contains:
   [Step 4](#step-4-export-trajectories-and-maps).
 
 `results/<sequence>/evaluation/` holds the per-run evaluation of
-[Steps 5 and 6](#step-5-evaluate-the-trajectories).
+[Steps 5 and 6](#step-5-evaluate-the-trajectories) and the registration of
+[Step 7](#step-7-register-the-maps-to-the-ground-truth-frame). On BUNKER, Step 7 also writes each
+run as an HDMapping session (`registration/<id>/session/`).
 
-Not implemented yet:
-- evaluation of the maps (registration, cloud metrics and visual comparison, LIO Steps 7-9),
-  which needs a reference map;
-- conversion to HDMapping sessions.
+On BUNKER, Steps 8 and 9 add `maps/` (reference, metrics) and `visual/` (renders) there.
 
 # 5. Adding an algorithm
 

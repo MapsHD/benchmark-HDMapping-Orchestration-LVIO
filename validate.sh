@@ -16,9 +16,11 @@ Usage: $0 [--data-dir DIR]
 Checks:
   Docker  the docker command, a running daemon, and access without sudo
   Data    for every sequence of sequences.conf: <data-dir>/<dataset>/<bag> is a readable ROS 1 bag,
-          and its dataset's ground truth (Steps 5 and 6) is there:
+          and its dataset's ground truth (Steps 5-9) is there:
             COCO    <data-dir>/COCO/ground_truth/gt-nc-<sequence>.csv
-            BUNKER  <data-dir>/BUNKER/HDMappingGroundTruth/lio_result_0/lio_result_0_trajectory_tum.txt
+            BUNKER  <data-dir>/BUNKER/HDMappingGroundTruth/lio_result_0/lio_result_0_trajectory_tum.txt,
+                    the HDMapping session (Step 7): session.mjs there, with every LAZ chunk it lists,
+                    and the reference map (Steps 8-9): TLS-FARO-Focus/map_gt_0.01.pcd, a binary PCD
 
   --data-dir DIR   folder holding the dataset folders (default: datasets)
 
@@ -85,6 +87,32 @@ while IFS=$'\t' read -r -u 3 seq dataset bag; do
                 fail "$seq: missing, empty or unreadable ground truth $gt"
             else
                 pass "$seq: ground truth $(basename "$gt") ($(wc -l < "$gt") poses)"
+            fi
+            session="$(dirname "$gt")/session.mjs"
+            if [ ! -s "$session" ]; then
+                fail "$seq: missing or empty ground-truth session $session (Step 7)"
+            else
+                # HDMapping finds each chunk next to the session file (the stored paths are absolute ones
+                # from the machine that made it), so only the file names matter.
+                mapfile -t chunks < <(grep -o '"file_name": *"[^"]*"' "$session" | sed 's/.*"\([^"]*\)"$/\1/' | xargs -r -n1 basename)
+                missing=0
+                for chunk in "${chunks[@]}"; do
+                    [ -s "$(dirname "$gt")/$chunk" ] || missing=$((missing + 1))
+                done
+                if [ ${#chunks[@]} -eq 0 ] || [ "$missing" -gt 0 ]; then
+                    fail "$seq: ground-truth session $session lists ${#chunks[@]} LAZ chunks, $missing missing"
+                else
+                    pass "$seq: ground-truth session $(basename "$session") (${#chunks[@]} LAZ chunks)"
+                fi
+            fi
+            reference="$DATA_DIR/BUNKER/TLS-FARO-Focus/map_gt_0.01.pcd"
+            header="$(head -c 512 "$reference" 2>/dev/null | tr -d '\0' | head -n 11)"
+            if [ ! -s "$reference" ]; then
+                fail "$seq: missing or empty reference map $reference (Steps 8-9)"
+            elif ! grep -q '^FIELDS x y z' <<< "$header" || ! grep -q '^DATA binary$' <<< "$header"; then
+                fail "$seq: $reference is not a binary PCD with x y z fields"
+            else
+                pass "$seq: reference map $(basename "$reference") ($(sed -n 's/^POINTS //p' <<< "$header") points)"
             fi ;;
         *)
             fail "$seq: unknown dataset '$dataset' (sequences.conf)" ;;
