@@ -1,0 +1,51 @@
+# FAST-LIVO (v1) on BUNKER (Bunker DVI reg-1). Values and their sources: ../../NOTES.md (BUNKER section).
+# Template: upstream config/mid360.yaml (Livox Mid-360 + its IMU), unchanged except the sensor-specific values
+# marked "BUNKER". Extrinsics: as ../../../FAST-LIVO2/config/bunker/fast_livo2.yaml (same conventions), with the
+# rectified D455F (steps/1_prepare_data/bunker_calibration.yaml camera_rect: rotation I, so the same extrinsic).
+feature_extract_enable : 0
+point_filter_num : 2
+max_iteration : 5
+dense_map_enable : 1
+filter_size_surf : 0.15
+filter_size_map : 0.3
+cube_side_length : 20
+grid_size : 40
+patch_size : 8
+img_enable : 1
+lidar_enable : 1
+outlier_threshold : 300 # 78 100 156
+ncc_en: false
+ncc_thre: 0
+img_point_cov : 100 # 1000
+laser_point_cov : 0.001 # 0.001
+pose_output_en: true         # BUNKER/LVIO: Log/trajectory_imu.txt -> result/ (IMU pose at scan end, lvio/patch_fast_livo.py)
+delta_time: -0.03            # BUNKER: D455F stamp - 0.03 s = LiDAR time (estimated, bunker_calibration.yaml)
+
+common:
+    lid_topic:  "/lvio/livox/lidar"   # BUNKER: Mid-360 as livox_ros_driver/CustomMsg (Step 1)
+    imu_topic:  "/livox/imu"          # Livox built-in IMU, 200 Hz, in g (FAST-LIVO rescales by the mean)
+
+preprocess:
+    lidar_type: 1 # 1:Livox LiDAR  2:VELO16  3:OUST64  4:XT32  5:Mid360
+    scan_line: 4 # 16  64  32
+    blind: 0.5 # blind x m disable
+
+mapping:
+    acc_cov_scale: 100
+    gyr_cov_scale: 10000
+    # T_imu_lidar (LiDAR in the Livox IMU frame): p_imu = R * p_lidar + T (as shipped for the Mid-360). Step 5 reads these keys.
+    extrinsic_T: [ -0.011, -0.02329, 0.04412 ]
+    extrinsic_R: [ 1, 0, 0,
+                   0, 1, 0,
+                   0, 0, 1]
+
+pcd_save:
+    pcd_save_en: false       # the map is recorded from /cloud_registered instead
+
+camera:
+    img_topic: /lvio/d455_10hz/image_raw   # BUNKER: D455F colour rectified, 15 -> 10 Hz, republished raw (fast_livo.launch)
+    # BUNKER: T_cam_lidar (LiDAR -> D455F colour optical): p_cam = Rcl * p_lidar + Pcl
+    Rcl: [-0.011442, -0.999841, -0.013662,
+           0.165756,  0.011577, -0.986099,
+           0.986100, -0.013548,  0.165597]
+    Pcl: [-0.044389, -0.138587, -0.065535]
