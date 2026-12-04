@@ -14,17 +14,22 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
 | Coco-LIC | [mwlasiuk/mw-Coco-LIC](https://github.com/mwlasiuk/mw-Coco-LIC) |
 | SE3-LIVOM | [mwlasiuk/mw-se3-livom-comfort](https://github.com/mwlasiuk/mw-se3-livom-comfort) |
 | FAST-LIVO | [mwlasiuk/mw-FAST-LIVO](https://github.com/mwlasiuk/mw-FAST-LIVO) |
+| RI-LIO | [mwlasiuk/mw-RI-LIO](https://github.com/mwlasiuk/mw-RI-LIO) |
 
-> **Status.** All seven images build. The default dataset is **BUNKER** `reg-1` (Bunker DVI), the LIO
+> **Status.** All eight images build. The default dataset is **BUNKER** `reg-1` (Bunker DVI), the LIO
 > benchmark's sequence, with its HDMapping ground-truth session and FARO reference map; 6 algorithms
-> run on it (COIN-LIO cannot run on a Livox). **COCO** (Newer College, 4 sequences) is a second
-> dataset for all seven algorithms, without a reference map.
+> run on it (COIN-LIO and RI-LIO cannot run on a Livox). **COCO** (Newer College, 4 sequences) is a
+> second dataset for all eight algorithms, without a reference map.
 >
 > SE3-LIVOM and FAST-LIVO (v1) were added on 2026-12-01 and have so far run only on reg-1 and
 > quad-easy:
 > - SE3-LIVOM: APE 0.050 m on reg-1, the lowest so far; 0.069 m on quad-easy.
 > - FAST-LIVO: APE 1.095 m on reg-1 and 0.253 m on quad-easy. Its VIO update degrades the result:
 >   LIO only, it gets 0.106 m and 0.070 m. See `algorithms/FAST-LIVO/NOTES.md`.
+>
+> RI-LIO (LiDAR-inertial with an Ouster reflectivity image; COCO only) was added on 2026-12-04 and has
+> so far run only on quad-easy: APE 0.068 m, RPE 1.31 %. Newer College's 16-bit reflectivity is
+> converted to 8 bit in its container (fed raw, it diverges). See `algorithms/RI-LIO/NOTES.md`.
 >
 > Full run of 2026-11-21 (before SE3-LIVOM):
 > - reg-1: all 4 algorithms ran and were evaluated.
@@ -162,8 +167,8 @@ ground-truth session or public reference map, so Step 7 lists COCO as `n/a`.
 - Linux with Bash and Docker; your user must be able to run `docker` without `sudo`.
   ROS is **not** needed on the host.
 - Internet access for the image builds (algorithm sources are cloned from GitHub).
-- Disk space: about **65 GB** for the common bags (uncompressed), plus 6–9 GB per algorithm
-  image (≈ 50 GB for all seven), and 15 GB for the images of Steps 7-9 (HDMapping 9.7 GB). Steps 8-9
+- Disk space: about **65 GB** for the common bags (uncompressed), plus 5.5–9 GB per algorithm
+  image (≈ 55 GB for all eight), and 15 GB for the images of Steps 7-9 (HDMapping 9.7 GB). Steps 8-9
   write about 2.2 GB per BUNKER sequence (the reference PLY and the renders).
 - An X session: every run shows RViz by default, and the containers use your display
   (`xhost +local:docker`, from `x11-xserver-utils`). For headless runs, pass `--no-rviz`.
@@ -230,7 +235,7 @@ chmod +x start_benchmark.sh validate.sh clean.sh algos_lib.sh common/*.sh \
 # 2. Run
 
 All commands are run from the repository root. Algorithm ids are the `id` column of
-[algorithms.conf](algorithms.conf): `coin-lio fast-livo2 r3live lvi-sam coco-lic`. Sequence ids are
+[algorithms.conf](algorithms.conf): `coin-lio fast-livo2 r3live lvi-sam coco-lic se3-livom fast-livo ri-lio`. Sequence ids are
 the `id` column of [sequences.conf](sequences.conf). An unknown id aborts and prints the known ones.
 
 ## 2.1 Full automation
@@ -300,8 +305,8 @@ own `input` kind.
 
 | Topic in the common bag | Content | Used by |
 | --- | --- | --- |
-| `/os_cloud_node/points` | original Ouster cloud, organized 128 × 1024 | COIN-LIO, FAST-LIVO2, r3live, FAST-LIVO |
-| `/os_cloud_node/imu` | original Ouster IMU, 100 Hz | COIN-LIO, r3live |
+| `/os_cloud_node/points` | original Ouster cloud, organized 128 × 1024 | COIN-LIO, FAST-LIVO2, r3live, FAST-LIVO, RI-LIO (reflectivity → 8 bit in its container) |
+| `/os_cloud_node/imu` | original Ouster IMU, 100 Hz | COIN-LIO, r3live, RI-LIO |
 | `/alphasense_driver_ros/imu` | original Alphasense IMU, 200 Hz | FAST-LIVO2, LVI-SAM, Coco-LIC, SE3-LIVOM, FAST-LIVO |
 | `/alphasense_driver_ros/cam0/compressed` | original cam0 fisheye, JPEG, 30 Hz | FAST-LIVO2, LVI-SAM, SE3-LIVOM |
 | `/lvio/points_xyzirt` | **derived**: the Ouster cloud in Velodyne layout (`x y z intensity` f32, `ring` u16, `time` f32 s from scan start), zero returns removed, sorted by time | LVI-SAM, Coco-LIC, SE3-LIVOM |
@@ -338,6 +343,7 @@ Each `algorithms/<dir>/Dockerfile` is built as `<id>_<distro>`:
 | `r3live_noetic` | Ubuntu 20.04, ROS Noetic | patches `Lidar_offset_to_IMU` to the Ouster value; adds `xvfb` (r3live always opens a GUI window) |
 | `lvi-sam_melodic` | Ubuntu 18.04, ROS Melodic | GTSAM 4.0 PPA, Ceres 1.14, `imu_filter_madgwick`, IMU adapter script |
 | `coco-lic_noetic` | Ubuntu 20.04, ROS Noetic | Ceres 2.0, PCL 1.13.1 from source; patches the Livox tag filter to accept Mid-360 points |
+| `ri-lio_noetic` | `ros:noetic-ros-base` | Eigen 3.4.0 (README requirement); links jsoncpp (missing from upstream's `CMakeLists.txt`); fixes the wrap test of its calibration tool `CorrectProjection`; reflectivity adapter script; links `Log/` to the run's `result/` |
 
 | Argument or setting | Purpose | Default |
 | --- | --- | --- |
@@ -357,7 +363,7 @@ ONLY_ALGOS="fast-livo2" ONLY_SEQUENCES="stairs" ./steps/3_run_benchmark/run_benc
 For every (sequence, algorithm) pair, `algorithms/<dir>/run.sh` starts the image with the common
 bag mounted read-only and `results/<sequence>/<id>/` mounted as the output:
 
-- **play mode** (COIN-LIO, FAST-LIVO2, r3live, LVI-SAM, FAST-LIVO): `roslaunch` the algorithm, `rosbag record`
+- **play mode** (COIN-LIO, FAST-LIVO2, r3live, LVI-SAM, FAST-LIVO, RI-LIO): `roslaunch` the algorithm, `rosbag record`
   its output topics, `rosbag play --clock` only the topics it needs, wait 10 s, stop the recorder,
   then stop the algorithm with SIGINT, allowing up to 180 s for map saving.
 - **offline mode** (Coco-LIC, SE3-LIVOM): the algorithm reads the bag file itself and exits when done.
@@ -459,6 +465,7 @@ results/<sequence>/<id>/export/
 | Coco-LIC | its own TUM file `data/<sequence>_LICO.txt`, `map` → Alphasense IMU, 100 Hz | **rebuilt** (Coco-LIC saves no map): the common bag's `/lvio/points_xyzirt` scans, each point placed with the trajectory at its own time and the LiDAR–IMU extrinsic of the run's `config/coco/lidar.yaml` |
 | SE3-LIVOM | its runner's TUM file `result/trajectory_imu.tum` (frontend, image time), first IMU pose → Alphasense IMU, 10 Hz; the online backend's `result/trajectory_backend_imu.tum` as extra `backend` | its runner's `result/map.pcd`: every deskewed scan (full density) placed with its frontend pose, 5 cm voxel centroids, no attribute |
 | FAST-LIVO | its own TUM file `result/trajectory_imu.txt` (patched: IMU pose at the scan end), `camera_init` → Alphasense IMU, 10 Hz | sum of the coloured `/cloud_registered`: **only the points inside the camera's view**, as FAST-LIVO2 |
+| RI-LIO | `/Odometry` with the stamp of the paired `/cloud_registered` (scan end; its own stamp is the scan start), `camera_init` → Ouster IMU, 10 Hz | sum of `/cloud_registered`: RI-LIO's own sample of at most 4000 deskewed points per scan, so sparser than the dense-scan maps |
 
 - **Timestamps.** FAST-LIVO2 and r3live stamp `/aft_mapped_to_init` with the publish time
   (`ros::Time::now()`), which lags the measurement. For r3live the lag is a median of 0.13–4.6 s per
@@ -806,6 +813,7 @@ the image rate it was designed for. Details and code references: `algorithms/<AL
 | Coco-LIC | XYZIRT | Alphasense | cam0 rectified | 10 Hz (uses 1 image per 0.1 s itself) |
 | SE3-LIVOM | XYZIRT | Alphasense | cam0 fisheye, raw (undistorted by its own loader) | 10 Hz (keep 1 of 3; the image stamps are its epochs) |
 | FAST-LIVO | Ouster | Alphasense | cam0 rectified (its VIO hard-codes a pinhole) | 10 Hz (keep 1 of 3) |
+| RI-LIO | Ouster, organized; reflectivity 16 → 8 bit in its container | Ouster | none (uses a LiDAR reflectivity image) | – |
 
 **BUNKER** (`config/bunker/` of each algorithm). The camera is always the D455F colour stream,
 undistorted (SE3-LIVOM: raw, it undistorts the image itself); the IMU is always the Livox Mid-360's own.
@@ -819,6 +827,7 @@ undistorted (SE3-LIVOM: raw, it undistorts the image itself); the IMU is always 
 | Coco-LIC | Livox CustomMsg (`is_livox`); its tag filter is patched to accept Mid-360 points | Livox (`if_normalized`) | D455F rectified | 15 Hz in (uses 1 image per 0.1 s) |
 | SE3-LIVOM | XYZIRT | Livox (g, scaled by the core) | D455F raw, `plumb_bob` (undistorted by its own loader) | 10 Hz (drop 1 of 3) |
 | FAST-LIVO | Livox CustomMsg (`lidar_type` 1; its Mid-360 tag filter needs no patch) | Livox (g, scaled by FAST-LIVO) | D455F rectified, `Pinhole` | 10 Hz (drop 1 of 3) |
+| RI-LIO | – | – | – | not supported (needs the organized Ouster scan and its reflectivity) |
 
 The extrinsics (Livox IMU ↔ LiDAR from the Mid-360 manual; LiDAR ↔ camera and the camera time
 offset of −0.03 s estimated from the data) are in
@@ -851,8 +860,10 @@ results/
     ├── coco-lic/      data/<sequence>_*.txt      TUM trajectory (no map is saved)
     ├── se3-livom/     result/                    the runner's trajectory_imu.tum (frontend),
     │                                             trajectory_backend_imu.tum, map.pcd, timing.csv, summary.txt
-    └── fast-livo/     recorded-fast-livo.bag     /aft_mapped_to_init, /cloud_registered
-                       result/trajectory_imu.txt  FAST-LIVO's TUM trajectory (patched; + its debug logs)
+    ├── fast-livo/     recorded-fast-livo.bag     /aft_mapped_to_init, /cloud_registered
+    │                  result/trajectory_imu.txt  FAST-LIVO's TUM trajectory (patched; + its debug logs)
+    └── ri-lio/        recorded-ri-lio.bag        /Odometry, /cloud_registered (COCO only)
+                       result/                    RI-LIO's own logs (pos_log.txt, rilio_time_log.csv, ...)
 ```
 
 Every folder also contains:
