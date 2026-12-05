@@ -130,13 +130,13 @@ As LVI-SAM:
 
 ## Results
 
-2026-12-05, one live run per sequence (RViz on) with the configuration above, reported as is (not tuned). Step 5
-errors, after the SE(3) alignment:
+2026-12-05, one live run per sequence (RViz on) with the configuration above, reported as is (not tuned); reg-1
+was re-run after the leaf-size test below. Step 5 errors, after the SE(3) alignment:
 
 | Sequence | APE RMSE [m] | RPE [%] | Rotation RMSE [°] | Coverage | VINS reboots |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | quad-easy | 4.011 | 14.89 | 9.46 | 98.8 % | 5 |
-| reg-1 | 48.12 | 309.8 | 136.1 | 99.9 % | 86 (and 16 LIO preintegration resets) |
+| reg-1 | 89.27 | 345.3 | 128.1 | 99.9 % | 66 (and 2 LIO preintegration resets) |
 
 **The image, configuration and pipeline work:** both runs complete, and both outputs (trajectory, keyframes, map)
 export. **On both sequences the visual part breaks the trajectory** through lviorf's scan-to-map initial guess.
@@ -151,11 +151,12 @@ it.
 - The motion there is ordinary (6–12°/s; the faster turns at 113 s and 190 s did not break it).
 
 **reg-1:**
-- It follows the motion for 11 s.
-- At 12–13 s, about when VINS starts, its yaw jumps by ~110°. By 15 s it is rolled 95°, and by 30 s it is 73 m
-  up.
-- From then on, VINS keeps re-initialising on the broken LIO state (86 reboots, mostly "big IMU acc bias 2.5–3.4"),
-  and the LIO preintegration resets 16 times.
+- It follows the motion for 8 s.
+- At 8.8 s, about when VINS starts, its yaw jumps by ~130°. By 14 s it is rolled 68° and pitched −89°, and 18 m
+  down.
+- From then on, VINS keeps re-initialising on the broken LIO state (66 reboots, mostly "big IMU acc bias").
+- **The result varies a lot between runs of this configuration: APE 42–89 m in five runs** (table below; the first
+  reported run gave 48.1 m, breaking at 11.9 s). It depends on when VINS first initialises.
 
 **Diagnostics, LIO only** (camera not played, so VINS never starts; scratch runs, not results):
 
@@ -172,8 +173,25 @@ So the LiDAR-inertial side is sound (quad-easy). On reg-1 it has a second, separ
   upstream ("has bad benifit for LIO", `mapOptmization.cpp:841-872`).
 - So where the LiDAR cannot see motion, the pose stays put.
 
-**Map (reg-1, Steps 7–8):** F-score 0.001 (precision 0.001, recall 0.001), Step 7 fit RMSE 48.1 m. The keyframe
+**Map (reg-1, Steps 7–8):** F-score 0.000 (precision 0.000, recall 0.000), Step 7 fit RMSE 89.3 m. The keyframe
 scans are placed along the broken trajectory.
 
-Not changed (it would be tuning): the shipped `mei` config uses the outdoor `mappingSurfLeafSize 0.4`. Its own
-comment says "0.4 - outdoor, 0.2 - indoor", and the bunker is indoors.
+**Tested and not applied: `mappingSurfLeafSize 0.2` on reg-1** (2026-12-05). The shipped `mei` config uses
+`0.4`, and its own comment says "0.4 - outdoor, 0.2 - indoor"; the bunker is indoors. The indoor value was to be
+kept if it made the result (with the camera) better. It does not, so `config/bunker` keeps 0.4.
+Repeated runs with the camera (headless unless marked live):
+
+| `mappingSurfLeafSize` | APE per run [m] | Median [m] | First trajectory jump |
+| --- | --- | ---: | --- |
+| 0.4 (shipped) | 48.1 (live), 68.7, 76.6, 42.0, 89.3 (live, the result above) | 68.7 | 8.8 s (11.9 s in the 48.1 m run) |
+| 0.2 (indoor) | 24.9, 57.7 (live), 84.6, 81.8, 122.7 | 81.8 | 12.9 s (24.9 s in the 24.9 m run) |
+
+- **Run-to-run spread is large** (0.4: 42–89 m; 0.2: 25–123 m), larger than any leaf-size effect, and 0.2 is not
+  better. The result depends on when VINS first
+  initialises, and the trajectory breaks soon after. In the 24.9 m run, VINS failed to initialise six times at
+  4–13 s ("big IMU acc bias 2.5–2.9") while the LIO state was still correct (identical to a LIO-only run up to
+  24 s). So on reg-1 these VINS failures are not only a consequence of a broken LIO state.
+- With 0.2, PCL warns "Leaf size is too small for the input dataset" once the broken map grows hundreds of metres
+  across (from 22 s in the live run, after the break). It is a symptom, not a cause.
+- Diagnostic only (camera not played, not a result): LIO alone gets 10.4 m with 0.2 against 18.4 m with 0.4, and
+  the long stall from 55 s disappears. The camera run decides, and there 0.2 is not better.
