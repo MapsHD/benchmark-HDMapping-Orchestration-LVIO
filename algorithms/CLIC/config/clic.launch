@@ -1,0 +1,23 @@
+<launch>
+    <!-- LVIO benchmark: CLIC on the COCO common bag (see ../NOTES.md).
+         Offline mode (mode: 1, as shipped): odometry_node reads a bag itself, saves its TUM trajectory and exits.
+         Its launch-prefix /opt/lvio/clic_offline.sh first writes that bag from the common bag (in the container):
+         the Velodyne-layout cloud and the Ouster IMU copied, cam0 decompressed to /alphasense_driver_ros/cam0 (mono8).
+         The configs are read from out_dir/config/ (copied by the host; config_path in ct_odometry_coco.yaml);
+         the trajectory is written to out_dir/data/<sequence>_LIC_30_4_odom_NNNN.txt.
+         Based on CLIC's launch/odometry.launch; RViz optional and not required. -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>
+    <arg name="out_dir" default="/lvio/out"/>
+
+    <node pkg="clic" type="odometry_node" name="clic_odometry" output="screen" required="true"
+          launch-prefix="/opt/lvio/clic_offline.sh $(arg out_dir) $(arg input_bag) --copy /lvio/points_xyzirt --imu /os_cloud_node/imu --imu-scale 1.0 --image /alphasense_driver_ros/cam0/compressed --">
+        <param name="config_path" type="string" value="$(arg out_dir)/config/ct_odometry_coco.yaml"/>
+        <param name="pasue_time" type="double" value="-1"/>
+        <param name="verbose" type="bool" value="false"/>
+    </node>
+
+    <group if="$(arg rviz)">
+        <node pkg="rviz" type="rviz" name="rviz_odom" output="log" args="-d $(find clic)/launch/clic.rviz"/>
+    </group>
+</launch>

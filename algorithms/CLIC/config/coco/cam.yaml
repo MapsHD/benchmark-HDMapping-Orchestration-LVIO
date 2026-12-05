@@ -1,0 +1,43 @@
+%YAML:1.0
+# CLIC on COCO. Base: config/ncd/cam_ncd.yaml. Changed: image_topic, the camera model and intrinsics
+# (sensor facts). Tracker parameters as shipped.
+
+#common parameters
+# cam0, raw fisheye. The common bag has only /alphasense_driver_ros/cam0/compressed; clic_offline.sh
+# decompresses it to this topic (mono8) in the bag CLIC reads.
+image_topic: /alphasense_driver_ros/cam0
+
+#camera calibration
+# cam0 (steps/1_prepare_data/coco_calibration.yaml): Kalibr pinhole + equidistant == camodocal KANNALA_BRANDT
+# (k2..k5 = Kalibr k1..k4), as algorithms/r2live/config/camera.yaml. Was PINHOLE 848 x 480 (NC 2020 RealSense).
+model_type: KANNALA_BRANDT
+camera_name: cam0
+image_width: 720
+image_height: 540
+projection_parameters:
+  k2: -0.04217
+  k3: -0.00413
+  k4: 0.00179
+  k5: -0.00063
+  mu: 352.779
+  mv: 354.609
+  u0: 359.035
+  v0: 260.546
+
+focal_length: 460
+
+#feature traker paprameters
+max_cnt: 150            # max feature number in feature tracking
+min_dist: 30            # min distance between two features 
+freq: 0                 # frequence (Hz) of publish tracking result. At least 10Hz for good estimation. If set 0, the frequence will be same as raw image 
+F_threshold: 1.0        # ransac threshold (pixel)
+show_track: 1           # publish tracking image as topic
+equalize: 1             # if image is too dark or light, trun on equalize to find enough features
+fisheye: 0              # if using fisheye, trun on it. A circle mask will be loaded to remove edge noisy points
+                        # (kept 0: cam0 images have no circular border, and CLIC ships no mask for this camera)
+
+flow_back: 1
+fb_threshold: 2 #0.5
+
+#optimization parameters
+keyframe_parallax: 20.0 # keyframe selection threshold (pixel)
