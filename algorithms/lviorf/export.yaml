@@ -1,0 +1,26 @@
+# Step 4 export and Step 5 evaluation of an lviorf run (keys explained in steps/4_export/export_results.py and steps/5_evaluate_trajectories/evaluate_trajectories.py).
+frames:
+  world: odom (lviorf map frame; roll/pitch from the IMU orientation at the start)
+  body: LiDAR (os_sensor; lviorf optimises the LiDAR pose)
+lidar_extrinsic:                   # Step 5: the body frame is the LiDAR itself
+  rotation: identity
+  translation: [0, 0, 0]
+trajectory:
+  source: odometry                 # online scan-to-map poses; header stamp = scan time
+  topic: /lviorf/mapping/odometry
+extra_trajectories:
+  keyframes:                       # loop-closed keyframe poses (same as lviorf_map/transformations.pcd)
+    source: path_last
+    topic: /lviorf/mapping/path
+map:
+  # Saved on shutdown (savePCD): the deskewed scans of all keyframes (lviorf keeps whole scans, voxel-downsampled at
+  # mappingSurfLeafSize, no feature extraction), placed with the loop-closed poses.
+  source: pcd
+  file: lviorf_map/GlobalMap.pcd
+  attribute: intensity
+  description: lviorf's own global map (downsampled scans of the loop-closed keyframes)
+datasets:                          # per-dataset overrides of the keys above (merged into them)
+  BUNKER:
+    frames:
+      world: odom (lviorf map frame; roll/pitch from the IMU orientation at the start)
+      body: LiDAR (Livox Mid-360)

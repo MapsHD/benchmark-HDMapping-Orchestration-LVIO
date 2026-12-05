@@ -19,11 +19,12 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
 | Omni-LIVO | [mwlasiuk/mw-Omni-LIVO](https://github.com/mwlasiuk/mw-Omni-LIVO) |
 | R2LIVE | [mwlasiuk/mw-r2live](https://github.com/mwlasiuk/mw-r2live) |
 | CLIC | [mwlasiuk/mw-clic](https://github.com/mwlasiuk/mw-clic) |
+| lviorf | [mwlasiuk/mw-lviorf](https://github.com/mwlasiuk/mw-lviorf) |
 
-> **Status.** All twelve images build. The default dataset is **BUNKER** `reg-1` (Bunker DVI), the LIO
-> benchmark's sequence, with its HDMapping ground-truth session and FARO reference map; 10 algorithms
+> **Status.** All thirteen images build. The default dataset is **BUNKER** `reg-1` (Bunker DVI), the LIO
+> benchmark's sequence, with its HDMapping ground-truth session and FARO reference map; 11 algorithms
 > run on it (COIN-LIO and RI-LIO cannot run on a Livox). **COCO** (Newer College, 4 sequences) is a
-> second dataset for all twelve algorithms, without a reference map.
+> second dataset for all thirteen algorithms, without a reference map.
 >
 > SE3-LIVOM and FAST-LIVO (v1) were added on 2026-12-01 and have so far run only on reg-1 and
 > quad-easy:
@@ -70,6 +71,17 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
 >   converted copy first.
 >
 > See `algorithms/CLIC/NOTES.md`.
+>
+> lviorf (LVI-SAM with liorf's feature-free LiDAR side and configurable extrinsics; COCO and BUNKER) was added on
+> 2026-12-05 and has so far run only on reg-1 and quad-easy. It is reported as is, not tuned. On both, its visual
+> part breaks the trajectory through the scan-matching initial guess, which follows VINS whenever VINS runs:
+> - quad-easy: APE 4.01 m. It tracks well for 156 s, then follows a diverging VINS estimate. With the camera not
+>   played (diagnostic only), the LiDAR-inertial part alone gets 0.075 m.
+> - reg-1: APE 48.1 m. It breaks at 12–15 s, when VINS starts. LiDAR-inertial only (diagnostic): 18.4 m. It stalls
+>   from 55 s in a stretch where scan matching sees no motion, and lviorf has no IMU translation prediction (by
+>   design). Its map (F-score 0.001) follows the broken trajectory.
+>
+> See `algorithms/lviorf/NOTES.md`.
 >
 > Full run of 2026-11-21 (before SE3-LIVOM):
 > - reg-1: all 4 algorithms ran and were evaluated.
@@ -269,13 +281,14 @@ chmod +x start_benchmark.sh validate.sh clean.sh algos_lib.sh common/*.sh \
     steps/7_register_maps/register_maps.sh steps/7_register_maps/register_maps.py \
     steps/8_evaluate_maps/evaluate_maps.sh steps/8_evaluate_maps/evaluate_maps.py \
     steps/9_compare_maps/compare_maps.sh \
-    algorithms/*/run.sh algorithms/LVI-SAM/lvio/lvio_imu_virtual_frame.py
+    algorithms/*/run.sh algorithms/LVI-SAM/lvio/lvio_imu_virtual_frame.py \
+    algorithms/lviorf/lvio/lvio_imu_virtual_frame.py
 ```
 
 # 2. Run
 
 All commands are run from the repository root. Algorithm ids are the `id` column of
-[algorithms.conf](algorithms.conf): `coin-lio fast-livo2 r3live lvi-sam coco-lic se3-livom fast-livo ri-lio instant-livo omni-livo r2live clic`. Sequence ids are
+[algorithms.conf](algorithms.conf): `coin-lio fast-livo2 r3live lvi-sam coco-lic se3-livom fast-livo ri-lio instant-livo omni-livo r2live clic lviorf`. Sequence ids are
 the `id` column of [sequences.conf](sequences.conf). An unknown id aborts and prints the known ones.
 
 ## 2.1 Full automation
@@ -347,9 +360,9 @@ own `input` kind.
 | --- | --- | --- |
 | `/os_cloud_node/points` | original Ouster cloud, organized 128 × 1024 | COIN-LIO, FAST-LIVO2, r3live, FAST-LIVO, RI-LIO (reflectivity → 8 bit in its container), Instant-LIVO, Omni-LIVO, R2LIVE |
 | `/os_cloud_node/imu` | original Ouster IMU, 100 Hz | COIN-LIO, r3live, RI-LIO, R2LIVE, CLIC |
-| `/alphasense_driver_ros/imu` | original Alphasense IMU, 200 Hz | FAST-LIVO2, LVI-SAM, Coco-LIC, SE3-LIVOM, FAST-LIVO, Instant-LIVO, Omni-LIVO |
-| `/alphasense_driver_ros/cam0/compressed` | original cam0 fisheye, JPEG, 30 Hz | FAST-LIVO2, LVI-SAM, SE3-LIVOM, Instant-LIVO, Omni-LIVO, R2LIVE, CLIC (decoded in its container) |
-| `/lvio/points_xyzirt` | **derived**: the Ouster cloud in Velodyne layout (`x y z intensity` f32, `ring` u16, `time` f32 s from scan start), zero returns removed, sorted by time | LVI-SAM, Coco-LIC, SE3-LIVOM, CLIC |
+| `/alphasense_driver_ros/imu` | original Alphasense IMU, 200 Hz | FAST-LIVO2, LVI-SAM, Coco-LIC, SE3-LIVOM, FAST-LIVO, Instant-LIVO, Omni-LIVO, lviorf |
+| `/alphasense_driver_ros/cam0/compressed` | original cam0 fisheye, JPEG, 30 Hz | FAST-LIVO2, LVI-SAM, SE3-LIVOM, Instant-LIVO, Omni-LIVO, R2LIVE, CLIC (decoded in its container), lviorf |
+| `/lvio/points_xyzirt` | **derived**: the Ouster cloud in Velodyne layout (`x y z intensity` f32, `ring` u16, `time` f32 s from scan start), zero returns removed, sorted by time | LVI-SAM, Coco-LIC, SE3-LIVOM, CLIC, lviorf |
 | `/lvio/cam0_rect/compressed` | **derived**: cam0 undistorted to a pinhole camera (720 × 540, fx 272.29, fy 273.70, cx 357.52, cy 255.50, no distortion), JPEG, 30 Hz | r3live, Coco-LIC, FAST-LIVO |
 
 The raw Ouster packets and cameras 1, 3 and 4 are dropped. Derived messages keep the header and
@@ -388,6 +401,7 @@ Each `algorithms/<dir>/Dockerfile` is built as `<id>_<distro>`:
 | `omni-livo_noetic` | Ubuntu 20.04, ROS Noetic | as `instant-livo_noetic` (Sophus `a621ff`, the fork's own `rpg_vikit`); Livox-SDK + `livox_ros_driver` (as `fast-livo_noetic`); `Log/` folders; links `Log/result/` to the run's `result/` (native TUM trajectory); no source patches |
 | `r2live_melodic` | Ubuntu 18.04, ROS Melodic | as upstream's Dockerfile: Ceres 1.14, Livox-SDK v2.3.0, `livox_ros_driver` v2.6.0 in its own workspace, the flann `lz4.h` workaround; patches `Lidar_offset_to_IMU` (as r3live) and the Livox tag filter to accept Mid-360 points (as Coco-LIC); built with `-DSOPHUS_DISABLE_ENSURES` (its bundled Sophus aborted on a 1e-10 orthogonality check) |
 | `clic_melodic` | Ubuntu 18.04, ROS Melodic | as `r2live_melodic` (Ceres 1.14, Livox-SDK v2.3.0, `livox_ros_driver` v2.6.0, the flann `lz4.h` workaround), `livox_ros_driver` in CLIC's workspace (README); message headers generated first; patches the NTU-VIRAL lever arm left on in its TUM writer, the Livox tag filter (as Coco-LIC) and an empty-cloud assert in a debug check; input adapter script (below) |
+| `lviorf_melodic` | Ubuntu 18.04, ROS Melodic | as `lvi-sam_melodic` (GTSAM 4.0 PPA, Ceres 1.14) plus GeographicLib and `imu_filter_madgwick`; message headers generated first; LVI-SAM's IMU adapter script (BUNKER: g → m/s²); no source patches |
 
 | Argument or setting | Purpose | Default |
 | --- | --- | --- |
@@ -407,7 +421,7 @@ ONLY_ALGOS="fast-livo2" ONLY_SEQUENCES="stairs" ./steps/3_run_benchmark/run_benc
 For every (sequence, algorithm) pair, `algorithms/<dir>/run.sh` starts the image with the common
 bag mounted read-only and `results/<sequence>/<id>/` mounted as the output:
 
-- **play mode** (COIN-LIO, FAST-LIVO2, r3live, LVI-SAM, FAST-LIVO, RI-LIO, Instant-LIVO, Omni-LIVO, R2LIVE): `roslaunch` the algorithm, `rosbag record`
+- **play mode** (COIN-LIO, FAST-LIVO2, r3live, LVI-SAM, FAST-LIVO, RI-LIO, Instant-LIVO, Omni-LIVO, R2LIVE, lviorf): `roslaunch` the algorithm, `rosbag record`
   its output topics, `rosbag play --clock` only the topics it needs, wait 10 s, stop the recorder,
   then stop the algorithm with SIGINT, allowing up to 180 s for map saving.
 - **offline mode** (Coco-LIC, SE3-LIVOM, CLIC): the algorithm reads the bag file itself and exits when done.
@@ -496,7 +510,7 @@ Each export is written to `export.partial/` and renamed to `export/` when it is 
 results/<sequence>/<id>/export/
 ├── <id>_trajectory_tum.txt             timestamp tx ty tz qx qy qz qw (space-separated, no header,
 │                                       9-decimal timestamps): body pose in the algorithm's world frame
-├── lvi-sam_keyframes_trajectory_tum.txt  LVI-SAM only: its loop-closed keyframe poses
+├── <id>_keyframes_trajectory_tum.txt   LVI-SAM and lviorf only: their loop-closed keyframe poses
 ├── <id>_map.ply                        binary little-endian PLY in the same world frame:
 │                                       float x y z + float intensity (FAST-LIVO2: uchar red green blue)
 ├── <id>_preview.png                    top (world XY) and side (world XZ) view of the map + trajectory
@@ -517,6 +531,7 @@ results/<sequence>/<id>/export/
 | Omni-LIVO | its own TUM file `result/frame_pose.txt` (IMU pose after each LIO update, image time), `camera_init` → Alphasense IMU (BUNKER: Livox IMU), 10 Hz | sum of the coloured `/cloud_registered`: **only the points inside the camera's view**, as FAST-LIVO2 |
 | R2LIVE | `/aft_mapped_to_init` with the stamp of the paired `/cloud_registered` (as r3live), `world` → Ouster IMU (BUNKER: Livox IMU), 10 Hz | sum of `/cloud_registered` (dense scans, every 3rd raw point, no colour) |
 | CLIC | its own TUM file `data/<sequence>_LIC_30_4_odom_NNNN.txt` (the IMU pose every 10 ms along its spline; NTU-VIRAL lever arm patched out), `map` → Ouster IMU (BUNKER: Livox IMU), 100 Hz | **rebuilt** (CLIC saves no map), as Coco-LIC, with the extrinsic of the run's `config/coco/lidar.yaml` (BUNKER: `config/bunker/lidar.yaml`) |
+| lviorf | `/lviorf/mapping/odometry`, `odom` → LiDAR, 10 Hz; keyframes from the last `/lviorf/mapping/path` | its own `lviorf_map/GlobalMap.pcd`: the deskewed scans of the loop-closed keyframes, voxel-downsampled at 0.4 m (lviorf extracts no features) |
 
 - **Timestamps.** FAST-LIVO2 and r3live stamp `/aft_mapped_to_init` with the publish time
   (`ros::Time::now()`), which lags the measurement. For r3live the lag is a median of 0.13–4.6 s per
@@ -869,6 +884,7 @@ the image rate it was designed for. Details and code references: `algorithms/<AL
 | Omni-LIVO | Ouster | Alphasense | cam0 fisheye (`EquidistantCamera`), raw: its shipped `NCD1` config, one camera (cam3/cam4 not used) | 10 Hz (keep 1 of 3; its README requires 10 Hz cameras) |
 | R2LIVE | Ouster (its Ouster front end ignores the per-point time: no deskew, as shipped) | Ouster (R2LIVE has no LiDAR–IMU rotation, as r3live) | cam0 fisheye (`KANNALA_BRANDT`), raw | 30 Hz in (its tracker publishes 10 Hz) |
 | CLIC | XYZIRT | Ouster (its shipped Newer College config) | cam0 fisheye (`KANNALA_BRANDT`), raw, decoded to mono8 by its adapter | 30 Hz (every frame, `freq: 0` as shipped) |
+| lviorf | XYZIRT | Alphasense + madgwick orientation (9-axis mode, as its shipped LVI-SAM-dataset config) | cam0 fisheye (`KANNALA_BRANDT`), raw | 30 Hz (its tracker publishes 20 Hz) |
 
 **BUNKER** (`config/bunker/` of each algorithm). The camera is always the D455F colour stream,
 undistorted (SE3-LIVOM: raw, it undistorts the image itself); the IMU is always the Livox Mid-360's own.
@@ -887,6 +903,7 @@ undistorted (SE3-LIVOM: raw, it undistorts the image itself); the IMU is always 
 | Omni-LIVO | Livox CustomMsg (`lidar_type` 1; its `mid360.yaml` template, the authors' Mid-360 rig) | Livox (g, scaled by Omni-LIVO) | D455F rectified, `Pinhole` | 10 Hz (drop 1 of 3) |
 | R2LIVE | Livox CustomMsg (`lidar_type` 1, 4 lines); its tag filter is patched to accept Mid-360 points | Livox (g, `acc_mul_G`) | D455F rectified, `PINHOLE` | 15 Hz in (its tracker publishes 10 Hz) |
 | CLIC | Livox CustomMsg (`is_livox`, 4 lines; corners off); its tag filter is patched to accept Mid-360 points | Livox (g × 9.80665 by its adapter) | D455F rectified, `PINHOLE`, decoded to mono8 by its adapter | 15 Hz (every frame) |
+| lviorf | XYZIRT, `N_SCAN` 4 (`sensor: livox`, the same reader) | Livox × 9.80665 (LVI-SAM's adapter, no rotation) + madgwick | D455F rectified, `PINHOLE` | 15 Hz |
 
 The extrinsics (Livox IMU ↔ LiDAR from the Mid-360 manual; LiDAR ↔ camera and the camera time
 offset of −0.03 s estimated from the data) are in
@@ -928,8 +945,10 @@ results/
     ├── omni-livo/     recorded-omni-livo.bag     /aft_mapped_to_init, /cloud_registered
     │                  result/frame_pose.txt      Omni-LIVO's TUM trajectory
     ├── r2live/        recorded-r2live.bag        /aft_mapped_to_init, /cloud_registered, /r2live/odometry
-    └── clic/          data/<sequence>_*_odom_*.txt  TUM trajectory (no map is saved)
-                       logs/clic/log/             CLIC's glog files
+    ├── clic/          data/<sequence>_*_odom_*.txt  TUM trajectory (no map is saved)
+    │                  logs/clic/log/             CLIC's glog files
+    └── lviorf/        recorded-lviorf.bag        /lviorf/mapping/{odometry,path,cloud_registered}
+                       lviorf_map/                PCD map saved on shutdown (GlobalMap.pcd, transformations.pcd, ...)
 ```
 
 Every folder also contains:
