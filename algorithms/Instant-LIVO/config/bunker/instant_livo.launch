@@ -1,0 +1,24 @@
+<launch>
+    <!-- LVIO benchmark: Instant-LIVO on the BUNKER common bag (see ../../NOTES.md).
+         As the shipped launch/mapping_mid_360.launch (dataset YAML global, camera YAML private to the node, RViz
+         instant_livo.rviz, a compressed -> raw republish), with this run's config copies. Livox Mid-360
+         (livox_ros_driver copy) + Livox IMU + D455F colour rectified at its native 15 Hz. -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>   <!-- unused: the bag is played from outside -->
+    <arg name="out_dir" default="/lvio/out"/>
+
+    <param name="use_sim_time" value="true"/>
+
+    <!-- Instant-LIVO subscribes sensor_msgs/Image only; the common bag holds the JPEG stream -->
+    <node pkg="image_transport" type="republish" name="lvio_d455_raw"
+          args="compressed in:=/lvio/d455_rect raw out:=/lvio/d455_rect/image_raw"/>
+
+    <rosparam command="load" file="$(arg out_dir)/config/bunker/instant_livo.yaml"/>
+    <node pkg="instant_livo" type="instant_livo_mapping" name="laserMapping" output="screen" required="true">
+        <rosparam file="$(arg out_dir)/config/bunker/camera.yaml"/>
+    </node>
+
+    <group if="$(arg rviz)">
+        <node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" args="-d $(find instant_livo)/rviz_cfg/instant_livo.rviz"/>
+    </group>
+</launch>

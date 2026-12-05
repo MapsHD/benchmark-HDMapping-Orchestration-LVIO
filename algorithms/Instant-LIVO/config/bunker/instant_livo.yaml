@@ -1,0 +1,107 @@
+# LVIO benchmark: upstream config/mid_360.yaml (mw-Instant-LIVO 0d47db8), the template for a Mid-360 rig, with
+# the BUNKER sensor facts it leaves open: topics, extrinsics, camera time offset (lines marked LVIO benchmark).
+common:
+  bag_enable: false # true: read bag directly; false: subscribe to ROS topics
+  bag_path: "" # bag file path used when bag_enable is true
+  img_topic: "/lvio/d455_rect/image_raw" # LVIO benchmark: raw republish of the D455F rectified stream
+  lid_topic: "/lvio/livox/lidar" # LVIO benchmark: Mid-360 as livox_ros_driver/CustomMsg (Step 1)
+  imu_topic: "/livox/imu" # Livox built-in IMU, 200 Hz, in g (normalised by the mean acceleration)
+  img_en: 1
+  lidar_en: 1
+  ros_driver_bug_fix: false
+
+extrin_calib:
+  # LVIO benchmark: the template has no active extrinsics. BUNKER values, as ../../FAST-LIVO2/config/bunker
+  # (steps/1_prepare_data/bunker_calibration.yaml). T_imu_lidar: p_imu = R p_lidar + T (LiDAR origin in the IMU)
+  extrinsic_T: [-0.011, -0.02329, 0.04412]
+  extrinsic_R: [1, 0, 0,
+                0, 1, 0,
+                0, 0, 1]
+  # T_cam_lidar (LiDAR -> D455F colour optical; rectified stream: rotation I): p_cam = Rcl p_lidar + Pcl
+  Rcl: [-0.011442, -0.999841, -0.013662,
+         0.165756,  0.011577, -0.986099,
+         0.986100, -0.013548,  0.165597]
+  Pcl: [-0.044389, -0.138587, -0.065535]
+  # 外参数
+  # extrinsic_T: [0.04165, 0.02326, -0.0284]
+  # extrinsic_R: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+  # Rcl: [0.00610193,-0.999863,-0.0154172,
+  #       -0.00615449,0.0153796,-0.999863,
+  #       0.999962,0.00619598,-0.0060598] 
+  # Pcl: [0.0194384, 0.104689,-0.0251952]
+
+time_offset: 
+  imu_time_offset: 0.0
+  img_time_offset: -0.03 # LVIO benchmark: D455F stamp - 0.03 s = LiDAR time (estimated, bunker_calibration.yaml)
+  exposure_time_init: 0.0
+
+preprocess:
+  hilti_en: false
+  point_filter_num: 1
+  filter_size_surf: 0.1 # 0.2
+  lidar_type: 1 # 5:HesaiXT32  1:Livox
+  scan_line: 4
+  blind: 0.6 # 0.1 0.3
+ 
+vio:
+  # One fixed photometric anchor; only the current filter state is updated.
+  reference_max_age: 8
+  visual_voxel_size: 0.5 # independent visual-feature grid, meters
+  max_iterations: 5
+  outlier_threshold: 1000
+  img_point_cov: 100
+  patch_size: 8
+  patch_pyrimid_level: 4
+  normal_en: true
+  raycast_en: false
+  inverse_composition_en: false
+  exposure_estimate_en: true
+  inv_expo_cov: 0.1
+
+imu:
+  imu_en: true
+  imu_int_frame: 30
+  acc_cov: 0.5 # 0.1
+  gyr_cov: 0.3
+  b_acc_cov: 0.0001 # 0.1
+  b_gyr_cov: 0.0001 # 0.1
+
+lio:
+  max_iterations: 5
+  dept_err: 0.02
+  beam_err: 0.05
+  variance_floor: 0.001 # measurement variance floor, m^2
+  min_eigen_value: 0.0025 # normalized plane scatter, m^2
+
+map:
+  resolution: 0.4 # block edge in metres; subvoxel edge is half this
+  capacity: 100000000 # most recently inserted/touched blocks retained
+
+
+uav:
+  imu_rate_odom: false
+  gravity_align_en: false
+
+publish:
+  dense_map_en: true
+  pub_effect_point_en: false 
+  pub_plane_en: false
+  pub_scan_num: 1
+  blind_rgb_points: 0.0
+
+evo:
+  seq_name: "costum"
+  pose_output_en: true
+
+pcd_save:
+  pcd_save_en: false
+  type: 0 # 0: World Frame, 1: Body Frame;
+  colmap_output_en: false # need to set interval = -1
+  filter_size_pcd: 0.15
+  interval: -1
+  # how many LiDAR frames saved in each pcd file;
+  # -1 : all frames will be saved in ONE pcd file, may lead to memory crash when having too much frames.
+
+image_save:
+  img_save_en: false
+  interval: 1

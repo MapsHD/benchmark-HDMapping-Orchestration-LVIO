@@ -1,0 +1,15 @@
+# LVIO benchmark: the keys of upstream config/camera_pinhole.yaml with the BUNKER camera: the D455F colour stream
+# rectified to a pinhole camera by Step 1 (/lvio/d455_rect/compressed; steps/1_prepare_data/bunker_calibration.yaml
+# camera_rect), so no distortion, full size (scale 1).
+cam_model: Pinhole
+cam_width: 640
+cam_height: 480
+scale: 1.0
+cam_fx: 381.93
+cam_fy: 381.16
+cam_cx: 325.59
+cam_cy: 239.48
+cam_d0: 0.0
+cam_d1: 0.0
+cam_d2: 0.0
+cam_d3: 0.0
