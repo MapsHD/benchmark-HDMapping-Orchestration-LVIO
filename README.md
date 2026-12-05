@@ -17,11 +17,12 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
 | RI-LIO | [mwlasiuk/mw-RI-LIO](https://github.com/mwlasiuk/mw-RI-LIO) |
 | Instant-LIVO | [mwlasiuk/mw-Instant-LIVO](https://github.com/mwlasiuk/mw-Instant-LIVO) |
 | Omni-LIVO | [mwlasiuk/mw-Omni-LIVO](https://github.com/mwlasiuk/mw-Omni-LIVO) |
+| R2LIVE | [mwlasiuk/mw-r2live](https://github.com/mwlasiuk/mw-r2live) |
 
-> **Status.** All ten images build. The default dataset is **BUNKER** `reg-1` (Bunker DVI), the LIO
-> benchmark's sequence, with its HDMapping ground-truth session and FARO reference map; 8 algorithms
+> **Status.** All eleven images build. The default dataset is **BUNKER** `reg-1` (Bunker DVI), the LIO
+> benchmark's sequence, with its HDMapping ground-truth session and FARO reference map; 9 algorithms
 > run on it (COIN-LIO and RI-LIO cannot run on a Livox). **COCO** (Newer College, 4 sequences) is a
-> second dataset for all ten algorithms, without a reference map.
+> second dataset for all eleven algorithms, without a reference map.
 >
 > SE3-LIVOM and FAST-LIVO (v1) were added on 2026-12-01 and have so far run only on reg-1 and
 > quad-easy:
@@ -42,6 +43,17 @@ image, and collects their trajectories and maps. It is the LVIO counterpart of
 > 0.071 m on quad-easy. On quad-easy its photometric update fades out after about 30 s: the shipped Newer
 > College config never trims the visual map (`map_sliding_en: false`), stale points block new ones, and most
 > of the run is LiDAR-inertial only. See `algorithms/Omni-LIVO/NOTES.md`.
+>
+> R2LIVE (r3live's predecessor: FAST-LIO v1 + VINS-Mono with a shared state; COCO and BUNKER) was added on
+> 2026-12-05 and has so far run only on reg-1 and quad-easy. It is reported as is, not tuned:
+> - reg-1: APE 0.174 m (map F-score 0.399).
+> - quad-easy: APE 20.0 m. Fed back into the shared state, its VIO breaks the trajectory. With the camera
+>   not played (diagnostic only), the LIO alone gets 0.303 m. On reg-1, the VIO helps (LIO alone: 0.251 m).
+> - On both, VINS keeps failing and re-initialising.
+> - It needs a build flag (`SOPHUS_DISABLE_ENSURES`): otherwise a numerical check in its bundled Sophus
+>   aborts the VIO.
+>
+> See `algorithms/r2live/NOTES.md`.
 >
 > Full run of 2026-11-21 (before SE3-LIVOM):
 > - reg-1: all 4 algorithms ran and were evaluated.
@@ -247,7 +259,7 @@ chmod +x start_benchmark.sh validate.sh clean.sh algos_lib.sh common/*.sh \
 # 2. Run
 
 All commands are run from the repository root. Algorithm ids are the `id` column of
-[algorithms.conf](algorithms.conf): `coin-lio fast-livo2 r3live lvi-sam coco-lic se3-livom fast-livo ri-lio instant-livo omni-livo`. Sequence ids are
+[algorithms.conf](algorithms.conf): `coin-lio fast-livo2 r3live lvi-sam coco-lic se3-livom fast-livo ri-lio instant-livo omni-livo r2live`. Sequence ids are
 the `id` column of [sequences.conf](sequences.conf). An unknown id aborts and prints the known ones.
 
 ## 2.1 Full automation
@@ -317,10 +329,10 @@ own `input` kind.
 
 | Topic in the common bag | Content | Used by |
 | --- | --- | --- |
-| `/os_cloud_node/points` | original Ouster cloud, organized 128 × 1024 | COIN-LIO, FAST-LIVO2, r3live, FAST-LIVO, RI-LIO (reflectivity → 8 bit in its container), Instant-LIVO, Omni-LIVO |
-| `/os_cloud_node/imu` | original Ouster IMU, 100 Hz | COIN-LIO, r3live, RI-LIO |
+| `/os_cloud_node/points` | original Ouster cloud, organized 128 × 1024 | COIN-LIO, FAST-LIVO2, r3live, FAST-LIVO, RI-LIO (reflectivity → 8 bit in its container), Instant-LIVO, Omni-LIVO, R2LIVE |
+| `/os_cloud_node/imu` | original Ouster IMU, 100 Hz | COIN-LIO, r3live, RI-LIO, R2LIVE |
 | `/alphasense_driver_ros/imu` | original Alphasense IMU, 200 Hz | FAST-LIVO2, LVI-SAM, Coco-LIC, SE3-LIVOM, FAST-LIVO, Instant-LIVO, Omni-LIVO |
-| `/alphasense_driver_ros/cam0/compressed` | original cam0 fisheye, JPEG, 30 Hz | FAST-LIVO2, LVI-SAM, SE3-LIVOM, Instant-LIVO, Omni-LIVO |
+| `/alphasense_driver_ros/cam0/compressed` | original cam0 fisheye, JPEG, 30 Hz | FAST-LIVO2, LVI-SAM, SE3-LIVOM, Instant-LIVO, Omni-LIVO, R2LIVE |
 | `/lvio/points_xyzirt` | **derived**: the Ouster cloud in Velodyne layout (`x y z intensity` f32, `ring` u16, `time` f32 s from scan start), zero returns removed, sorted by time | LVI-SAM, Coco-LIC, SE3-LIVOM |
 | `/lvio/cam0_rect/compressed` | **derived**: cam0 undistorted to a pinhole camera (720 × 540, fx 272.29, fy 273.70, cx 357.52, cy 255.50, no distortion), JPEG, 30 Hz | r3live, Coco-LIC, FAST-LIVO |
 
@@ -358,6 +370,7 @@ Each `algorithms/<dir>/Dockerfile` is built as `<id>_<distro>`:
 | `ri-lio_noetic` | `ros:noetic-ros-base` | Eigen 3.4.0 (README requirement); links jsoncpp (missing from upstream's `CMakeLists.txt`); fixes the wrap test of its calibration tool `CorrectProjection`; reflectivity adapter script; links `Log/` to the run's `result/` |
 | `instant-livo_noetic` | Ubuntu 20.04, ROS Noetic | as `fast-livo2_noetic` (Sophus `a621ff`, `empy==3.3.4`); the fork's own `rpg_vikit`; the README's `Log/` folders; links `Log/result/` to the run's `result/` (native TUM trajectory); no source patches |
 | `omni-livo_noetic` | Ubuntu 20.04, ROS Noetic | as `instant-livo_noetic` (Sophus `a621ff`, the fork's own `rpg_vikit`); Livox-SDK + `livox_ros_driver` (as `fast-livo_noetic`); `Log/` folders; links `Log/result/` to the run's `result/` (native TUM trajectory); no source patches |
+| `r2live_melodic` | Ubuntu 18.04, ROS Melodic | as upstream's Dockerfile: Ceres 1.14, Livox-SDK v2.3.0, `livox_ros_driver` v2.6.0 in its own workspace, the flann `lz4.h` workaround; patches `Lidar_offset_to_IMU` (as r3live) and the Livox tag filter to accept Mid-360 points (as Coco-LIC); built with `-DSOPHUS_DISABLE_ENSURES` (its bundled Sophus aborted on a 1e-10 orthogonality check) |
 
 | Argument or setting | Purpose | Default |
 | --- | --- | --- |
@@ -377,7 +390,7 @@ ONLY_ALGOS="fast-livo2" ONLY_SEQUENCES="stairs" ./steps/3_run_benchmark/run_benc
 For every (sequence, algorithm) pair, `algorithms/<dir>/run.sh` starts the image with the common
 bag mounted read-only and `results/<sequence>/<id>/` mounted as the output:
 
-- **play mode** (COIN-LIO, FAST-LIVO2, r3live, LVI-SAM, FAST-LIVO, RI-LIO, Instant-LIVO, Omni-LIVO): `roslaunch` the algorithm, `rosbag record`
+- **play mode** (COIN-LIO, FAST-LIVO2, r3live, LVI-SAM, FAST-LIVO, RI-LIO, Instant-LIVO, Omni-LIVO, R2LIVE): `roslaunch` the algorithm, `rosbag record`
   its output topics, `rosbag play --clock` only the topics it needs, wait 10 s, stop the recorder,
   then stop the algorithm with SIGINT, allowing up to 180 s for map saving.
 - **offline mode** (Coco-LIC, SE3-LIVOM): the algorithm reads the bag file itself and exits when done.
@@ -482,6 +495,7 @@ results/<sequence>/<id>/export/
 | RI-LIO | `/Odometry` with the stamp of the paired `/cloud_registered` (scan end; its own stamp is the scan start), `camera_init` → Ouster IMU, 10 Hz | sum of `/cloud_registered`: RI-LIO's own sample of at most 4000 deskewed points per scan, so sparser than the dense-scan maps |
 | Instant-LIVO | its own TUM file `result/<seq_name>.txt` (IMU pose after each LIO update, image time), `camera_init` → Alphasense IMU (BUNKER: Livox IMU), 20-30 Hz (COCO) / 15 Hz (BUNKER) | sum of the coloured `/cloud_registered`: **only the points inside the camera's view**, as FAST-LIVO2 |
 | Omni-LIVO | its own TUM file `result/frame_pose.txt` (IMU pose after each LIO update, image time), `camera_init` → Alphasense IMU (BUNKER: Livox IMU), 10 Hz | sum of the coloured `/cloud_registered`: **only the points inside the camera's view**, as FAST-LIVO2 |
+| R2LIVE | `/aft_mapped_to_init` with the stamp of the paired `/cloud_registered` (as r3live), `world` → Ouster IMU (BUNKER: Livox IMU), 10 Hz | sum of `/cloud_registered` (dense scans, every 3rd raw point, no colour) |
 
 - **Timestamps.** FAST-LIVO2 and r3live stamp `/aft_mapped_to_init` with the publish time
   (`ros::Time::now()`), which lags the measurement. For r3live the lag is a median of 0.13–4.6 s per
@@ -832,6 +846,7 @@ the image rate it was designed for. Details and code references: `algorithms/<AL
 | RI-LIO | Ouster, organized; reflectivity 16 → 8 bit in its container | Ouster | none (uses a LiDAR reflectivity image) | – |
 | Instant-LIVO | Ouster | Alphasense | cam0 fisheye (`EquidistantCamera`), raw: its shipped Newer College config | 30 Hz (native, as shipped) |
 | Omni-LIVO | Ouster | Alphasense | cam0 fisheye (`EquidistantCamera`), raw: its shipped `NCD1` config, one camera (cam3/cam4 not used) | 10 Hz (keep 1 of 3; its README requires 10 Hz cameras) |
+| R2LIVE | Ouster (its Ouster front end ignores the per-point time: no deskew, as shipped) | Ouster (R2LIVE has no LiDAR–IMU rotation, as r3live) | cam0 fisheye (`KANNALA_BRANDT`), raw | 30 Hz in (its tracker publishes 10 Hz) |
 
 **BUNKER** (`config/bunker/` of each algorithm). The camera is always the D455F colour stream,
 undistorted (SE3-LIVOM: raw, it undistorts the image itself); the IMU is always the Livox Mid-360's own.
@@ -848,6 +863,7 @@ undistorted (SE3-LIVOM: raw, it undistorts the image itself); the IMU is always 
 | RI-LIO | – | – | – | not supported (needs the organized Ouster scan and its reflectivity) |
 | Instant-LIVO | Livox CustomMsg (`lidar_type` 1; its `mid_360.yaml` template) | Livox (g, scaled by Instant-LIVO) | D455F rectified, `Pinhole` | 15 Hz (native) |
 | Omni-LIVO | Livox CustomMsg (`lidar_type` 1; its `mid360.yaml` template, the authors' Mid-360 rig) | Livox (g, scaled by Omni-LIVO) | D455F rectified, `Pinhole` | 10 Hz (drop 1 of 3) |
+| R2LIVE | Livox CustomMsg (`lidar_type` 1, 4 lines); its tag filter is patched to accept Mid-360 points | Livox (g, `acc_mul_G`) | D455F rectified, `PINHOLE` | 15 Hz in (its tracker publishes 10 Hz) |
 
 The extrinsics (Livox IMU ↔ LiDAR from the Mid-360 manual; LiDAR ↔ camera and the camera time
 offset of −0.03 s estimated from the data) are in
@@ -886,8 +902,9 @@ results/
     │                  result/                    RI-LIO's own logs (pos_log.txt, rilio_time_log.csv, ...)
     ├── instant-livo/  recorded-instant-livo.bag  /aft_mapped_to_init, /cloud_registered
     │                  result/<seq_name>.txt      Instant-LIVO's TUM trajectory (NewerCollege_collection_1 / costum)
-    └── omni-livo/     recorded-omni-livo.bag     /aft_mapped_to_init, /cloud_registered
-                       result/frame_pose.txt      Omni-LIVO's TUM trajectory
+    ├── omni-livo/     recorded-omni-livo.bag     /aft_mapped_to_init, /cloud_registered
+    │                  result/frame_pose.txt      Omni-LIVO's TUM trajectory
+    └── r2live/        recorded-r2live.bag        /aft_mapped_to_init, /cloud_registered, /r2live/odometry
 ```
 
 Every folder also contains:

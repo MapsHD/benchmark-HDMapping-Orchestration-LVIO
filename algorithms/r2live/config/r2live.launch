@@ -1,0 +1,53 @@
+<launch>
+    <!-- LVIO benchmark: R2LIVE on the COCO common bag (see ../NOTES.md).
+         Ouster cloud + Ouster IMU + cam0 fisheye (KANNALA_BRANDT) at 30 Hz (the feature tracker publishes 10 Hz).
+         Based on r2live/launch/demo.launch. The image also needs the Lidar_offset_to_IMU patch done in the Dockerfile. -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>   <!-- unused: the bag is played from outside -->
+    <arg name="out_dir" default="/lvio/out"/>
+
+    <param name="use_sim_time" value="true"/>
+
+    <arg name="config_path" default="$(arg out_dir)/config/camera.yaml"/>
+    <arg name="vins_path" default="$(find r2live)/../config/../"/>
+    <rosparam command="load" file="$(arg out_dir)/config/lio_config.yaml"/>
+
+    <!-- cam0 compressed -> raw (the feature tracker subscribes sensor_msgs/Image) -->
+    <node pkg="image_transport" type="republish" name="lvio_cam0_republish" output="screen" required="true"
+          args="compressed in:=/alphasense_driver_ros/cam0 raw out:=/lvio/cam0/image_raw"/>
+
+    <node name="feature_tracker" pkg="feature_tracker" type="feature_tracker" output="log" required="true">
+        <param name="config_file" type="string" value="$(arg config_path)"/>
+        <param name="vins_folder" type="string" value="$(arg vins_path)"/>
+        <param name="image_topic" type="string" value="/lvio/cam0/image_raw"/>
+    </node>
+
+    <!-- Shipped parameters (demo.launch). acc_mul_G 0: the Ouster IMU is in m/s^2.
+         imu_topic here is not read by the code: the VIO reads imu_topic from camera.yaml. -->
+    <param name="imu_topic" type="string" value="/os_cloud_node/imu"/>
+    <param name="if_write_to_bag" type="int" value="0"/>
+    <param name="record_bag_name" type="string" value="$(arg out_dir)/r2live_record.bag"/>
+    <param name="if_dump_log" type="int" value="0"/>
+    <param name="acc_mul_G" type="int" value="0"/>
+    <param name="lidar_drag_cam_tim" type="int" value="10"/>
+    <param name="if_lidar_start_first" type="int" value="1"/>
+
+    <!-- LiDAR front end: lidar_type 3 subscribes /os1_cloud_node/points (hard-coded), publishes /laser_cloud_flat -->
+    <node pkg="r2live" type="lio_feat_extract" name="lio_feat_extract" output="log" required="true">
+        <remap from="/os1_cloud_node/points" to="/os_cloud_node/points"/>
+    </node>
+
+    <node name="r2live" pkg="r2live" type="r2live" output="screen" required="true">
+        <param name="config_file" type="string" value="$(arg config_path)"/>
+        <param name="vins_folder" type="string" value="$(arg vins_path)"/>
+        <!-- the LIO thread subscribes /livox/imu (hard-coded) -->
+        <remap from="/livox/imu" to="/os_cloud_node/imu"/>
+        <!-- LiDAR (os_sensor) origin in the Ouster IMU frame (Ouster metadata imu_to_sensor_transform; notes/05) -->
+        <env name="LVIO_LIDAR_OFFSET_TO_IMU" value="-0.006253 0.011775 -0.007645"/>
+    </node>
+
+    <group if="$(arg rviz)">
+        <node name="rvizvisualisation" pkg="rviz" type="rviz" output="log"
+              args="-d $(find r2live)/../config/rviz/vins_rviz_config.rviz"/>
+    </group>
+</launch>
