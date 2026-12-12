@@ -21,6 +21,7 @@ metrics.json on disk. Needs numpy, PyYAML, matplotlib and evo (the lvio-eval ima
 
 export.yaml key used here:
     lidar_extrinsic: {rotation: 9 values row-major | identity | {file, key},
+                      (or rotation_quat_xyzw: 4 values x y z w | {file, key}),
                       translation: 3 values | {file, key}}     # LiDAR pose in the body frame
 """
 

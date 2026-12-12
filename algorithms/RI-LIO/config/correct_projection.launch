@@ -1,0 +1,13 @@
+<launch>
+    <!-- LVIO benchmark: RI-LIO's projection calibration for the Newer College Ouster (see ../NOTES.md;
+         run by ../make_calibration.sh). The shipped launch/correct_projection.launch is used unchanged
+         (lid_topic /os_cloud_node/points, frame_skip 20, selnum_perring 20000, blind 1.0); only the metadata
+         and output paths are set after it. The tool's wrap fix is in ../Dockerfile. -->
+    <arg name="out_dir" default="/lvio/out"/>
+    <arg name="from_root_dir" default="../../../..$(arg out_dir)"/>   <!-- see ri_lio.launch -->
+
+    <include file="$(find rilio)/launch/correct_projection.launch"/>
+
+    <param name="metadata_path" value="$(arg from_root_dir)/config/coco_metadata.json"/>
+    <param name="out_path" value="$(arg from_root_dir)/config/coco_projection_calibration.json"/>
+</launch>

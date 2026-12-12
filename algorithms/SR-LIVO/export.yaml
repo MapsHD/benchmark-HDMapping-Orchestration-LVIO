@@ -1,0 +1,27 @@
+# Step 4 export and Step 5 evaluation of an SR-LIVO run (keys explained in steps/4_export/export_results.py and steps/5_evaluate_trajectories/evaluate_trajectories.py).
+frames:
+  world: camera_init (first Alphasense IMU pose; gravity estimated in it, not levelled)
+  body: Alphasense IMU
+lidar_extrinsic:                   # Step 5: LiDAR (os_sensor) pose in the body frame, as SR-LIVO is configured
+  rotation: {file: config/sr_livo.yaml, key: extrinsic_parameter.extrinsic_R_imu_lidar}   # row-major, p_imu = R p_lidar + t
+  translation: {file: config/sr_livo.yaml, key: extrinsic_parameter.extrinsic_t_imu_lidar}
+trajectory:
+  # SR-LIVO's own TUM file (recordSinglePose, lioOptimization.cpp:1133-1146): the IMU pose of each reconstructed
+  # sweep, stamped with the sweep end = the image time. The same poses as /Odometry_after_opt (recorded too).
+  source: tum_file
+  file: pose.txt
+map:
+  # Saved on shutdown (saveColorPoints, lioOptimization.cpp:1386-1426): the colour map's points rendered in at
+  # least pub_point_minimum_views (3) images, so only points inside the camera's view, as FAST-LIVO2.
+  source: pcd
+  file: rgb_map.pcd
+  attribute: rgb
+  description: SR-LIVO's own colour map (points seen in at least 3 images)
+datasets:                          # per-dataset overrides of the keys above (merged into them)
+  BUNKER:
+    frames:
+      world: camera_init (first Livox IMU pose; gravity estimated in it, not levelled)
+      body: Livox Mid-360 IMU
+    lidar_extrinsic:
+      rotation: {file: config/bunker/sr_livo.yaml, key: extrinsic_parameter.extrinsic_R_imu_lidar}
+      translation: {file: config/bunker/sr_livo.yaml, key: extrinsic_parameter.extrinsic_t_imu_lidar}

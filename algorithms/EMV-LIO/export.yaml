@@ -1,0 +1,23 @@
+# Step 4 export and Step 5 evaluation of an EMV-LIO run (keys explained in steps/4_export/export_results.py and steps/5_evaluate_trajectories/evaluate_trajectories.py).
+frames:
+  world: odom (EMV-LIO map frame; the first LiDAR pose, roll/pitch from the IMU tracker's gravity at the start)
+  body: LiDAR (os_sensor; EMV-LIO's mapping optimises the LiDAR pose)
+lidar_extrinsic:                   # Step 5: the body frame is the LiDAR itself
+  rotation: identity
+  translation: [0, 0, 0]
+trajectory:
+  source: odometry                 # transformTobeMapped after ikd-Tree scan-to-map, every scan; header stamp = scan time
+  topic: /emv_lio/lidar/mapping/odometry
+map:
+  # Each processed scan, deskewed, voxel-downsampled at mappingSurfLeafSize (0.4 m; all points are surface points with
+  # feature_enable 0), placed with its mapping pose in odom (publishFrames, mapOptmization.cpp:1639-1646). savePCD
+  # cannot work in the ikd-Tree mode (NOTES.md).
+  source: accumulate
+  topic: /emv_lio/lidar/mapping/cloud_registered
+  attribute: intensity
+  description: sum of EMV-LIO's registered scans (/emv_lio/lidar/mapping/cloud_registered, 0.4 m downsampled)
+datasets:                          # per-dataset overrides of the keys above (merged into them)
+  BUNKER:
+    frames:
+      world: odom (EMV-LIO map frame; the first LiDAR pose, roll/pitch from the IMU tracker's gravity at the start)
+      body: LiDAR (Livox Mid-360)

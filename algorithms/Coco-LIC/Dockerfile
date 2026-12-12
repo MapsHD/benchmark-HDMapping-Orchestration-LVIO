@@ -15,12 +15,12 @@
 #     -e DISPLAY=$DISPLAY \
 #     -e QT_X11_NO_MITSHM=1 \
 #     -v /tmp/.X11-unix:/tmp/.X11-unix:rw \
-#     -v PATH_TO_DIRECTORY_CONTAINING_DATASET:/root/catkin_coco/src/Coco-LIC/data \
+#     -v PATH_TO_DIRECTORY_CONTAINING_DATASET:/root/catkin_coco/src/mw-Coco-LIC/data \
 #     coco-lic_noetic
 #
 # Edit config for a desired dataset (example for r3live dataset because why not?):
 # nano config/ct_odometry_r3live.yaml
-# bag_path: /root/catkin_coco/src/Coco-LIC/data/hku_campus_seq_01.bag // or any other garbage (ros1 (ros2 is also garbage ...)) bag
+# bag_path: /root/catkin_coco/src/mw-Coco-LIC/data/hku_campus_seq_01.bag // or any other garbage (ros1 (ros2 is also garbage ...)) bag
 #
 # Run Coco-LIC:
 # docker terminal : roslaunch cocolic odometry.launch config_path:=...
@@ -30,6 +30,8 @@ FROM ubuntu:20.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV ROS_DISTRO=noetic
+# Silences the ROS 1 end-of-life notice printed by RViz and other ROS tools.
+ENV DISABLE_ROS1_EOL_WARNINGS=1
 ENV CATKIN_WS=/root/catkin_coco
 
 SHELL ["/bin/bash", "-c"]
@@ -237,23 +239,24 @@ RUN source /opt/ros/${ROS_DISTRO}/setup.bash && \
 
 
 # ============================================================
-# Clone Coco-LIC
+# Clone mw-Coco-LIC
 # ============================================================
 
 WORKDIR ${CATKIN_WS}/src
 
-# Pinned: upstream keeps moving (Gaussian-LIC front-end work); the benchmark
-# configs (config/) were written against this commit. Override with
-# docker build --build-arg COCO_LIC_REF=<commit> .
-ARG COCO_LIC_REF=4ead7e423f67b3e15a86de4ee551bb7c752f2cd8
+RUN git clone https://github.com/mwlasiuk/mw-Coco-LIC.git
 
-RUN git clone https://github.com/APRIL-ZJU/Coco-LIC.git && \
-    git -C Coco-LIC checkout ${COCO_LIC_REF}
 
-# LVIO benchmark patch (NOTES.md): the Livox front end keeps only points with tag & 0x30 == 0x10
-# (Avia "return 1"). Livox Mid-360 points (BUNKER) mostly carry 0x00, so accept both, as FAST-LIO does
-# for the Mid-360. The Ouster/Velodyne path (COCO) is not affected.
-RUN f=Coco-LIC/src/lidar/livox_feature_extraction.cpp && \
+# ============================================================
+# LVIO benchmark patch (NOTES.md): Livox Mid-360 tags
+#
+# The Livox front end keeps only points with tag & 0x30 == 0x10
+# (Avia "return 1"). Livox Mid-360 points (BUNKER) mostly carry
+# 0x00, so accept both, as FAST-LIO does for the Mid-360.
+# The Ouster/Velodyne path (COCO) is not affected.
+# ============================================================
+
+RUN f=mw-Coco-LIC/src/lidar/livox_feature_extraction.cpp && \
     sed -i 's|((lidar_msg->points\[i\].tag \& 0x30) == 0x10) \&\&|(((lidar_msg->points[i].tag \& 0x30) == 0x10) \|\| ((lidar_msg->points[i].tag \& 0x30) == 0x00)) \&\& /* LVIO benchmark: Mid-360 */|' "$f" && \
     grep -q 'LVIO benchmark: Mid-360' "$f"
 
@@ -284,7 +287,7 @@ RUN source /opt/ros/${ROS_DISTRO}/setup.bash && \
 # Create Coco-LIC data directory
 # ============================================================
 
-RUN mkdir -p ${CATKIN_WS}/src/Coco-LIC/data
+RUN mkdir -p ${CATKIN_WS}/src/mw-Coco-LIC/data
 
 
 # ============================================================

@@ -1,0 +1,53 @@
+# CLIC on COCO (Newer College Multi-Cam 2021). Values and reasons: ../NOTES.md.
+# Base: config/ct_odometry_ncd.yaml of CLIC (Newer College 2020: Ouster + Ouster IMU, shipped as LIO).
+# Changed: config_path / sub-yaml names / bag_path (paths), odometry_mode 0 -> 1 (LICO: LiDAR + IMU + camera),
+# CameraExtrinsics (sensor facts). Everything else as shipped.
+
+## Mode
+## 1 : Odometry_Offline   |  2 : Odometry_Online
+mode: 1
+
+config_path: /lvio/out/config   # the run's copy of config/: sub-yamls below; TUM output in /lvio/out/data/
+
+imu_yaml: /coco/imu.yaml
+camera_yaml: /coco/cam.yaml
+lidar_odom_yaml: /coco/lidar.yaml
+
+## Bag Param
+bag_path: /tmp/clic_input/set-by-clic_offline.sh.bag   # replaced by the node's ~bag_path (clic_offline.sh)
+
+bag_start: 0.0
+bag_durr: -1
+
+opt_time_offset: false
+
+## Spline Param
+knot_distance: 0.03
+update_every_k_knot: 4
+
+# LIO = 0, LICO = 1
+odometry_mode: 1    # was 0 (LIO)
+
+## For Optimization  https://www.xsens.com/hubfs/Downloads/usermanual/MTi_usermanual.pdf
+imu_frequency: 100    # Ouster IMU, 100 Hz (as shipped for the Newer College Ouster IMU)
+gyroscope_noise_density: 2.0e-4         # [0.015 deg/s/sqrt(Hz)]    -> 2.617e-4
+gyroscope_random_walk: 4.0e-6           # [10   deg/h]              -> 2.424e-6
+accelerometer_noise_density: 1.2e-3     # [230  ug/sqrt(Hz)]        -> 2.254e-3
+accelerometer_random_walk: 1.0e-4       # [15   ug]                 -> 7.350e-6
+
+global_velocity: 50        # global velocity to predict trajectory
+lidar_weight: 50.0          # 1/0.01 = 100
+image_weight: 200.          # focal_length / pixel
+
+add_extra_timeoffset_s: 0.00
+
+CameraExtrinsics:
+    # camera stamp + time_offset = LiDAR/IMU time (trajectory_manager.cpp:500). Kalibr cam0: t_imu = t_cam + 0.0018
+    # (steps/1_prepare_data/coco_calibration.yaml; as Coco-LIC). Was -0.060 (NC 2020 RealSense).
+    time_offset: 0.0018
+    # cam0 in the Ouster IMU frame (os_imu), Rot row-major: T_osimu_cam0 of algorithms/r2live/config/camera.yaml
+    # (= r3live's camera_ext_R/t; Kalibr cam0-Alphasense + URDF Alphasense-os_imu, notes/05)
+    Trans: [0.099899, -0.068157, -0.030894]
+    Rot: [-0.001446,  0.008235,  0.999965,
+          -0.999999,  0.000548, -0.001451,
+          -0.000559, -0.999966,  0.008234]

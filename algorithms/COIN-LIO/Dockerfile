@@ -26,6 +26,8 @@ FROM ubuntu:20.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV ROS_DISTRO=noetic
+# Silences the ROS 1 end-of-life notice printed by RViz and other ROS tools.
+ENV DISABLE_ROS1_EOL_WARNINGS=1
 ENV CATKIN_WS=/root/catkin_ws
 
 SHELL ["/bin/bash", "-c"]

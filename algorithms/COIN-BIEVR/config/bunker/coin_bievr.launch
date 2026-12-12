@@ -1,0 +1,20 @@
+<launch>
+    <!-- LVIO benchmark: COIN-BIEVR on the BUNKER common bag (see ../../NOTES.md).
+         The shipped interfaces/ros1/launch/process_bag.launch (offline: the process_bag node reads the bag itself, as
+         fast as it can, and exits at its end), with the config paths given as absolute paths (as that launch file
+         allows):
+         - sensor config: mid360_bunker.yaml next to this file (the shipped grandtour_livox.yaml with the BUNKER sensor
+           facts, plus debug.trajectory_path);
+         - params: the shipped config/params.yaml of the package, unchanged;
+         - RViz with the package's rviz/config.rviz, as its rviz:=true. -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>
+    <arg name="out_dir" default="/lvio/out"/>
+
+    <node pkg="coin_bievr_ros" type="process_bag" name="coin_bievr_bag_node" output="screen" required="true"
+          args="--sensor_config_file $(arg out_dir)/config/bunker/mid360_bunker.yaml --params_file $(find coin_bievr_ros)/../../config/params.yaml --bag $(arg input_bag)"/>
+
+    <group if="$(arg rviz)">
+        <node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" output="log" args="-d $(find coin_bievr_ros)/rviz/config.rviz"/>
+    </group>
+</launch>

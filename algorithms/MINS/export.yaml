@@ -1,0 +1,38 @@
+# Step 4 export and Step 5 evaluation of a MINS run (keys explained in steps/4_export/export_results.py and steps/5_evaluate_trajectories/evaluate_trajectories.py).
+# MINS's configs are OpenCV YAML (%YAML:1.0), which PyYAML does not read: the extrinsics are given here as values,
+# equal to config/config_lidar.yaml lidar0/T_imu_lidar (config/bunker/ for BUNKER).
+frames:
+  world: global (MINS's world frame, gravity aligned at initialisation, z up)
+  body: Alphasense IMU (trajectory_tum.txt is the IMU pose)
+lidar_extrinsic:                   # Step 5: LiDAR (os_sensor) pose in the body frame = lidar0/T_imu_lidar
+  rotation: [0.999945, -0.004891, 0.009238, -0.004830, -0.999967, -0.006607, 0.009270, 0.006562, -0.999936]
+  translation: [-0.057101, -0.032334, -0.033106]
+trajectory:
+  source: tum_file                 # the first 8 columns of MINS's trajectory.txt (lvio/mins_offline.sh): the filter's IMU pose at each new clone, 20 Hz
+  file: trajectory_tum.txt
+map:
+  # MINS saves no map (its ikd-tree map decays after 30 s / 30 m and is only published). Rebuilt from the
+  # common bag's scans, each point placed with the trajectory at its own time (header = scan start + 'time');
+  # MINS itself uses each scan as one snapshot at its header stamp (no deskew).
+  source: reconstruct
+  topic: /lvio/points_xyzirt
+  time_field: time
+  extrinsic:                       # = lidar0/T_imu_lidar (row-major rotation)
+    Rot: [0.999945, -0.004891, 0.009238, -0.004830, -0.999967, -0.006607, 0.009270, 0.006562, -0.999936]
+    Trans: [-0.057101, -0.032334, -0.033106]
+  min_range: 1.0                   # = config_lidar.yaml lidar/min_range
+  max_range: 30.0                  # = config_lidar.yaml lidar/max_range
+  attribute: intensity
+  description: rebuilt from the common bag's scans and MINS's trajectory (not an output of MINS)
+datasets:                          # per-dataset overrides of the keys above (merged into them)
+  BUNKER:
+    frames:
+      world: global (MINS's world frame, gravity aligned at initialisation, z up)
+      body: Livox Mid-360 IMU (trajectory_tum.txt is the IMU pose)
+    lidar_extrinsic:               # = config/bunker/config_lidar.yaml lidar0/T_imu_lidar
+      rotation: identity
+      translation: [-0.011, -0.02329, 0.04412]
+    map:                           # the common bag's /lvio/points_xyzirt is made from the Livox scans (Step 1)
+      extrinsic:
+        Rot: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+        Trans: [-0.011, -0.02329, 0.04412]

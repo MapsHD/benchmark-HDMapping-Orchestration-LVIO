@@ -1,0 +1,13 @@
+# cam0 rectified (/lvio/cam0_rect, Step 1): pinhole without distortion, coco_calibration.yaml cam0_rect.
+# FAST-LIVO hard-codes the pinhole projection in places (lidar_selection.cpp:97, :400), so no fisheye model.
+cam_model: Pinhole
+cam_width: 720
+cam_height: 540
+cam_fx: 272.29
+cam_fy: 273.70
+cam_cx: 357.52
+cam_cy: 255.50
+cam_d0: 0.0
+cam_d1: 0.0
+cam_d2: 0.0
+cam_d3: 0.0

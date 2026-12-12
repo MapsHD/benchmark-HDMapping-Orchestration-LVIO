@@ -1,0 +1,17 @@
+<launch>
+    <!-- LVIO benchmark: OKVIS2-X on the COCO common bag (see ../NOTES.md). Offline mode: OKVIS2-X has no ROS 1
+         interface, so the node is the benchmark's wrapper (lvio_okvis2x/okvis2x_offline.sh). It writes the bag as
+         OKVIS2-X's extended EuRoC folder (cam0 raw fisheye 30 Hz, Alphasense IMU 200 Hz, every XYZIRT point with its
+         own time), runs okvis2x_app_synchronous (README: the synchronous app used for the paper results) with the
+         configs next to this file, and converts its outputs (okvis2x_*trajectory_tum.txt, okvis2x_map.pcd).
+         rviz: unused (OKVIS2-X shows its own OpenCV windows on the display; headless runs get Xvfb). -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>
+    <arg name="out_dir" default="/lvio/out"/>
+
+    <node pkg="lvio_okvis2x" type="okvis2x_offline.sh" name="okvis2x" output="screen" required="true"
+          args="$(arg out_dir) $(arg input_bag) $(arg out_dir)/config/okvis2.yaml $(arg out_dir)/config/se2.yaml
+                --camera-topic /alphasense_driver_ros/cam0/compressed
+                --imu-topic /alphasense_driver_ros/imu
+                --lidar-topic /lvio/points_xyzirt"/>
+</launch>

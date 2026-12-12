@@ -1,0 +1,44 @@
+%YAML:1.0 # need to specify the file type at the top!
+# LVIO benchmark: MINS on COCO (see ../NOTES.md). The shipped config/kaist/kaist_LC/config_lidar.yaml with
+# one LiDAR (we have one) and its sensor facts. Everything else as shipped (no deskew: raw_remove_motion_blur false).
+
+lidar:
+  enabled: true
+  # LVIO benchmark: one LiDAR (was 2)
+  max_n: 1
+  do_calib_dt: false
+  do_calib_ext: false
+  init_cov_dt: 1e-4
+  init_cov_ex_o: 1e-6
+  init_cov_ex_p: 1e-6
+  max_range: 30.0
+  min_range: 1
+  chi2_mult: 1
+  raw_do_downsample: true
+  raw_downsample_size: 2.0
+  raw_noise: 0.1
+  raw_remove_motion_blur: false # required to set v_angles and h_angles correctly
+  raw_point_dt: 1e-6
+  map_do_downsample: true
+  map_thread_rebuild_num: 1000000000 # rebuild the map on the main thread so runs are repeatable
+  map_downsample_size: 0.5
+  map_noise: 0.1
+  map_ngbr_num: 5
+  map_ngbr_max_d: 10.0
+  map_decay_time: 30 # sec
+  map_decay_dist: 30 # m
+  map_use_icp: false
+  map_icp_dist: 30 # m
+  plane_max_p2pd: 0.1
+  plane_max_condi: 200.0
+
+lidar0:
+  # LVIO benchmark: the original Ouster cloud (MINS reads x, y, z only; the zero returns fall below min_range).
+  timeoffset: -0.0
+  # LiDAR (os_sensor) pose in the Alphasense IMU
+  T_imu_lidar:
+    - [ 0.999945, -0.004891,  0.009238, -0.057101]
+    - [-0.004830, -0.999967, -0.006607, -0.032334]
+    - [ 0.009270,  0.006562, -0.999936, -0.033106]
+    - [0.0, 0.0, 0.0, 1.0]
+  topic: "/os_cloud_node/points"

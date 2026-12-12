@@ -1,0 +1,29 @@
+<launch>
+    <!-- LVIO benchmark: RI-LIO on the COCO common bag (see ../NOTES.md).
+         The shipped launch/mapping_ouster128.launch (+ config/ouster128.yaml) is used unchanged. Only three
+         keys are set after it: the input topic (the reflectivity adapter below) and the two sensor files of the
+         Newer College Ouster. The bag is played by ros1_session.sh. -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>   <!-- unused: the bag is played from outside -->
+    <arg name="out_dir" default="/lvio/out"/>
+    <!-- RI-LIO opens its JSON files as ROOT_DIR + path, where ROOT_DIR is the package source directory fixed at
+         compile time (/root/catkin_ws/src/mw-RI-LIO/, see ../Dockerfile). This prefix reaches this run's config/. -->
+    <arg name="from_root_dir" default="../../../..$(arg out_dir)"/>
+
+    <param name="use_sim_time" value="true"/>
+
+    <include file="$(find rilio)/launch/mapping_ouster128.launch">
+        <arg name="rviz" value="$(arg rviz)"/>
+    </include>
+
+    <!-- Set after the include, so these values win over config/ouster128.yaml -->
+    <param name="common/lid_topic" value="/lvio/os_points_refl8"/>
+    <param name="preprocess/metadata_json" value="$(arg from_root_dir)/config/coco_metadata.json"/>
+    <param name="preprocess/calibration_json" value="$(arg from_root_dir)/config/coco_projection_calibration.json"/>
+
+    <!-- Reflectivity 16 bit -> 8 bit (Ouster FW 1.14); nothing else in the cloud changes -->
+    <node pkg="rilio" type="lvio_ouster_reflectivity8.py" name="lvio_ouster_reflectivity8" output="screen" required="true">
+        <remap from="points_in" to="/os_cloud_node/points"/>
+        <remap from="points_out" to="/lvio/os_points_refl8"/>
+    </node>
+</launch>

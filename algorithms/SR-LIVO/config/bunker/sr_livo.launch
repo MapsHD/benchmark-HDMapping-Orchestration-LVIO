@@ -1,0 +1,32 @@
+<launch>
+    <!-- LVIO benchmark: SR-LIVO on the BUNKER common bag (see ../../NOTES.md).
+         Livox Mid-360 as XYZIRT + Livox IMU (g -> m/s^2) + rectified D455F colour at 15 Hz (all frames).
+         Based on livo_r3live_compressed.launch (its launch file for compressed-image bags). -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>   <!-- unused: the bag is played from outside -->
+    <arg name="out_dir" default="/lvio/out"/>
+
+    <param name="use_sim_time" value="true"/>
+
+    <rosparam command="load" file="$(arg out_dir)/config/bunker/sr_livo.yaml"/>
+
+    <param name="debug_output" type="bool" value="0"/>
+    <!-- pose.txt, velocity.txt, bias.txt and rgb_map.pcd (on shutdown) go into the run's output dir -->
+    <param name="output_path" type="string" value="$(arg out_dir)"/>
+
+    <!-- The Livox IMU reports acceleration in g; SR-LIVO uses it raw with |g| = 9.81 m/s^2 (eskfEstimator.cpp
+         predict), so it is scaled to m/s^2 (LVI-SAM's adapter, identity rotation, as lviorf). -->
+    <node pkg="sr_livo" type="lvio_imu_virtual_frame.py" name="lvio_imu_scale" output="screen" required="true">
+        <rosparam param="rotation">[1, 0, 0, 0, 1, 0, 0, 0, 1]</rosparam>
+        <param name="acc_scale" value="9.80665"/>
+        <param name="frame_id" value="livox_imu"/>
+        <remap from="imu_in" to="/livox/imu"/>
+        <remap from="imu_out" to="/lvio/imu/data"/>
+    </node>
+
+    <node pkg="sr_livo" type="livo_node" name="livo_node" output="screen" required="true"/>
+
+    <group if="$(arg rviz)">
+        <node launch-prefix="nice" pkg="rviz" type="rviz" name="rviz" args="-d $(find sr_livo)/rviz_cfg/visualization.rviz"/>
+    </group>
+</launch>

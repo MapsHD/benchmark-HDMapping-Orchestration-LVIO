@@ -1,0 +1,39 @@
+# Step 4 export and Step 5 evaluation of a COIN-BIEVR run (keys explained in steps/4_export/export_results.py and steps/5_evaluate_trajectories/evaluate_trajectories.py).
+frames:
+  world: odom (COIN-BIEVR's map frame, the first IMU pose, gravity aligned at initialisation, z up)
+  body: Ouster IMU (os_imu; COIN-BIEVR's imu frame)
+lidar_extrinsic:                   # Step 5: LiDAR (os_sensor) pose in the body frame = calibration T_IMU_LIDAR
+  rotation: {file: config/ncd.yaml, key: calibration.rotation}         # row-major, p_imu = R p_lidar + t
+  translation: {file: config/ncd.yaml, key: calibration.translation}
+trajectory:
+  # COIN-BIEVR's own TUM file (debug.trajectory_path; Pipeline::logTUM, pipeline.cpp:240): T_W_I, the IMU pose at the
+  # end of each scan after registration, 10 Hz.
+  source: tum_file
+  file: trajectory.tum
+map:
+  # COIN-BIEVR saves no map (its voxel map is only published), and offline mode records no topics. Rebuilt from the
+  # common bag's scans, each point placed with the trajectory at its own time (header = scan start + 'time').
+  source: reconstruct
+  topic: /lvio/points_xyzirt
+  time_field: time
+  extrinsic:                       # = calibration T_IMU_LIDAR of config/ncd.yaml (row-major rotation)
+    Rot: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    Trans: [-0.00625, 0.011775, -0.007645]
+  min_range: {file: config/ncd.yaml, key: lidar.min_range_m}
+  max_range: {file: config/ncd.yaml, key: lidar.max_range_m}
+  attribute: intensity
+  description: rebuilt from the common bag's scans and COIN-BIEVR's trajectory (not an output of COIN-BIEVR)
+datasets:                          # per-dataset overrides of the keys above (merged into them)
+  BUNKER:
+    frames:
+      world: odom (COIN-BIEVR's map frame, the first IMU pose, gravity aligned at initialisation, z up)
+      body: Livox Mid-360 IMU (COIN-BIEVR's imu frame)
+    lidar_extrinsic:               # = config/bunker/mid360_bunker.yaml calibration T_IMU_LIDAR
+      rotation: {file: config/bunker/mid360_bunker.yaml, key: calibration.rotation}
+      translation: {file: config/bunker/mid360_bunker.yaml, key: calibration.translation}
+    map:                           # the common bag's /lvio/points_xyzirt is made from the Livox scans (Step 1)
+      extrinsic:
+        Rot: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+        Trans: [-0.011, -0.02329, 0.04412]
+      min_range: {file: config/bunker/mid360_bunker.yaml, key: lidar.min_range_m}
+      max_range: 100.0             # COIN-BIEVR's default lidar.max_range_m (the Mid-360 config sets none)

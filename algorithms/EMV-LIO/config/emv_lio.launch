@@ -1,0 +1,45 @@
+<launch>
+    <!-- LVIO benchmark: EMV-LIO on the COCO common bag (see ../NOTES.md).
+         XYZIRT cloud (zero returns removed) + Ouster IMU (6-axis: EMV-LIO's ImuTracker builds the orientation)
+         + cam0 fisheye (KANNALA_BRANDT) at 30 Hz, one camera. Nodes as in the shipped launch/run.launch
+         (module_robot_state_publisher, module_sam_hesai, module_rviz), with respawn off. -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>   <!-- unused: the bag is played from outside -->
+    <arg name="out_dir" default="/lvio/out"/>
+    <arg name="project" default="emv_lio"/>
+
+    <param name="use_sim_time" value="true"/>
+
+    <!-- Robot State TF (as run.launch) -->
+    <include file="$(find emv_lio)/launch/include/module_robot_state_publisher.launch"/>
+
+    <!-- Lidar odometry params (with NUM_OF_CAM: 1) and VINS configs. The 2nd and 3rd VINS files
+         are the package's shipped ones: they must exist (parameters.cpp opens all three) but are unused with one camera. -->
+    <rosparam file="$(arg out_dir)/config/params_lidar.yaml" command="load"/>
+    <param name="vins_config_file"   type="string" value="$(arg out_dir)/config/params_camera.yaml"/>
+    <param name="vins_config_file_1" type="string" value="$(find emv_lio)/config/params_camera1.yaml"/>
+    <param name="vins_config_file_2" type="string" value="$(find emv_lio)/config/params_camera2.yaml"/>
+    <param name="lio_config_file"    type="string" value="$(arg out_dir)/config/params_lidar.yaml"/>
+
+    <!-- Lidar odometry (module_sam_hesai.launch; respawn="true" there: off here, so a crash ends the run visibly
+         instead of restarting the mapping from an empty map mid-run) -->
+    <node pkg="$(arg project)" type="$(arg project)_imuPreintegration" name="$(arg project)_imuPreintegration" output="screen" respawn="false"/>
+    <node pkg="$(arg project)" type="$(arg project)_imageProjection"   name="$(arg project)_imageProjection"   output="screen" respawn="false"/>
+    <node pkg="$(arg project)" type="$(arg project)_featureExtraction" name="$(arg project)_featureExtraction" output="screen" respawn="false"/>
+    <node pkg="$(arg project)" type="$(arg project)_mapOptmization"    name="$(arg project)_mapOptmization"    output="screen" respawn="false"/>
+
+    <!-- Visual feature and odometry -->
+    <node pkg="$(arg project)" type="$(arg project)_visual_feature"  name="$(arg project)_visual_feature"  output="screen" respawn="false"/>
+    <node pkg="$(arg project)" type="$(arg project)_visual_odometry" name="$(arg project)_visual_odometry" output="screen" respawn="false"/>
+    <node pkg="$(arg project)" type="$(arg project)_visual_loop"     name="$(arg project)_visual_loop"     output="screen" respawn="false"/>
+
+    <!-- Image conversion (as module_sam.launch): cam0 compressed -> raw (image_topic in params_camera.yaml) -->
+    <node pkg="image_transport" type="republish" name="$(arg project)_republish"
+          args="compressed in:=/alphasense_driver_ros/cam0 raw out:=/lvio/cam0/image_raw" output="screen" respawn="true"/>
+
+    <!-- RViz: the package's config. Do not enable its "map_global" display: in the ikd-Tree mode keyframe clouds are
+         not stored, and publishGlobalMap would index the empty vectors (NOTES.md). -->
+    <group if="$(arg rviz)">
+        <include file="$(find emv_lio)/launch/include/module_rviz.launch"/>
+    </group>
+</launch>

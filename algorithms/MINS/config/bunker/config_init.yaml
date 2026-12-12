@@ -1,0 +1,16 @@
+%YAML:1.0 # need to specify the file type at the top!
+# LVIO benchmark: MINS on BUNKER (see ../../NOTES.md). The shipped config/kaist/kaist_LC/config_init.yaml. With the
+# wheel off, MINS initialises from the IMU alone (static: a still window, then a jerk above imu_thresh), which
+# KAIST never does (IMU-wheel initialisation); the shipped 0.1 never triggers on our data (notes/32 §4).
+
+init:
+  window_time: 2.0
+  # LVIO benchmark (was 0.1): the shipped simulation value: the smallest shipped value above the Livox IMU's at-rest noise (std 0.25 m/s^2) that initialises reg-1 before its ground truth starts
+  imu_thresh: 0.5
+  imu_wheel_thresh: 0.1
+  imu_only_init: false
+  imu_gravity_aligned: true
+  use_gt: false
+  use_gt_gnss: false
+  use_gt_lidar: false
+  cov_size: 1e-2

@@ -1,0 +1,59 @@
+%YAML:1.0 # need to specify the file type at the top!
+# LVIO benchmark: MINS on COCO (see ../NOTES.md). The shipped config/kaist/kaist_LC/config_camera.yaml with
+# one camera (we have one), mono, and its sensor facts. Everything else as shipped.
+
+cam:
+  enabled: true
+  # LVIO benchmark: one camera (was 2)
+  max_n: 1
+  # LVIO benchmark: mono (was true)
+  use_stereo: false
+  stereo_pair: [0, 1]
+  do_calib_ext: false
+  do_calib_int: true
+  do_calib_dt: false
+  n_pts: 1500
+  fast: 30
+  grid_x: 15
+  grid_y: 15
+  min_px_dist: 15
+  knn: 0.65
+  downsample: true
+  histogram_method: "HISTOGRAM" # NONE, HISTOGRAM, CLAHE
+  max_slam: 0
+  max_msckf: 50
+  feat_rep: "GLOBAL_FULL_INVERSE_DEPTH"
+  init_cov_dt: 1e-4
+  init_cov_ex_o: 1e-4
+  init_cov_ex_p: 1e-4
+  init_cov_in_k: 1e-2
+  init_cov_in_c: 1e-1
+  init_cov_in_r: 1e-6
+  sigma_px: 2
+  chi2_mult: 1
+
+  # feature related
+  fi_min_dist: 0.25
+  fi_max_dist: 150
+  fi_max_baseline: 2000
+  fi_max_cond_number: 10000
+
+  # ==================================================================
+  # ==================================================================
+
+cam0:
+  # LVIO benchmark: cam0 of the Alphasense, raw fisheye (Kalibr pinhole + equidistant = OpenVINS equidistant), as
+  # recorded (JPEG; MINS's bag reader decodes sensor_msgs/CompressedImage itself). Kalibr cam0-1 calibration.
+  # Kalibr timeshift_cam_imu: t_imu = t_cam + timeoffset
+  timeoffset: 0.0018008003299918548
+  # rotation from camera to IMU R_CtoI, position of camera in IMU p_CinI (Kalibr T_cam_imu inverted)
+  T_imu_cam:
+    - [ 0.003439, -0.001005,  0.999994,  0.049222]
+    - [ 0.999976,  0.006020, -0.003433,  0.047237]
+    - [-0.006016,  0.999981,  0.001026, -0.009400]
+    - [0.0, 0.0, 0.0, 1.0]
+  distortion_coeffs: [-0.04217, -0.00413, 0.00179, -0.00063]
+  distortion_model: equidistant
+  intrinsics: [352.779, 354.609, 359.035, 260.546]
+  resolution: [720, 540]
+  topic: "/alphasense_driver_ros/cam0/compressed"

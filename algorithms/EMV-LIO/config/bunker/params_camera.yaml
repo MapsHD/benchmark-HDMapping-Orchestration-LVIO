@@ -1,0 +1,110 @@
+%YAML:1.0
+# LVIO benchmark: EMV-LIO visual part on BUNKER, one camera (D455F colour, rectified). Values: ../../NOTES.md.
+# The shipped config/params_camera.yaml with only the sensor facts changed (lines marked LVIO). The 2nd and 3rd VINS
+# files are the package's shipped ones, unused with NUM_OF_CAM 1 (bunker/emv_lio.launch).
+
+# Project
+project_name: "emv_lio"
+
+#common parameters
+imu_topic: "/lvio/imu/data"                  # LVIO: the Livox IMU in m/s^2, as params_lidar.yaml
+image_topic: "/lvio/d455/image_raw"          # LVIO: D455F colour rectified, republished raw (bunker/emv_lio.launch)
+point_cloud_topic: "/lvio/points_xyzirt"     # LVIO: the LiDAR input topic, as shipped (depth association)
+
+# Lidar Params
+use_lidar: 1                     # whether use depth info from lidar or not
+lidar_skip: 3                    # skip this amount of scans
+align_camera_lidar_estimation: 1 # align camera and lidar estimation for visualization
+
+# cam's number
+# num_of_cam: 1
+
+# camera to lidar extrinsic
+# LVIO: bunker_calibration.yaml T_lidar_camera, the colour optical frame in the LiDAR frame: t = camera origin in the
+# LiDAR, R = Rz(rz) Ry(ry) Rx(rx) (feature_tracker.h:169-172). The rectified image has the same rotation.
+cam_to_lidar_tx: 0.087088
+cam_to_lidar_ty: -0.043665
+cam_to_lidar_tz: -0.126414
+cam_to_lidar_rx: -1.404417
+cam_to_lidar_ry: 0.013662
+cam_to_lidar_rz: -1.58224
+# camera model
+model_type: PINHOLE
+camera_name: camera
+
+# Mono camera config
+# LVIO: D455F colour, rectified in Step 1 (bunker_calibration.yaml camera_rect): pinhole, no distortion
+image_width: 640
+image_height: 480
+distortion_parameters:
+   k1: 0.0
+   k2: 0.0
+   p1: 0.0
+   p2: 0.0
+projection_parameters:
+   fx: 381.93
+   fy: 381.16
+   cx: 325.59
+   cy: 239.48
+fisheye_mask: "/config/fisheye_mask_720x540.jpg"
+
+#imu parameters       The more accurate parameters you provide, the worse performance
+imu_freq: 200                # LVIO: Livox IMU rate (sets the odometry lookup window only)
+acc_n: 0.03015059         # accelerometer measurement noise standard deviation.
+gyr_n: 0.42306179         # gyroscope measurement noise standard deviation.
+acc_w: 0.00198931        # accelerometer bias random work noise standard deviation.
+gyr_w: 0.00015932       # gyroscope bias random work noise standard deviation.
+g_norm: 9.79       #
+
+# Extrinsic parameter between IMU and Camera.
+estimate_extrinsic: 0   # 0  Have an accurate extrinsic parameters. We will trust the following imu^R_cam, imu^T_cam, don't change it.
+                        # 1  Have an initial guess about extrinsic parameters. We will optimize around your initial guess.
+                        # 2  Don't know anything about extrinsic parameters. You don't need to give R,T. We will try to calibrate it. Do some rotation movement at beginning. 
+# LVIO: the D455F colour optical frame in the Livox IMU = T_lidar_camera moved by T_lidar_imu (axes aligned), as our
+# lviorf / CLIC / Coco-LIC BUNKER
+#Rotation from camera frame to imu frame, imu^R_cam
+extrinsicRotation: !!opencv-matrix
+   rows: 3
+   cols: 3
+   dt: d
+   data: [-0.011442,  0.165756,  0.986100,
+          -0.999841,  0.011577, -0.013548,
+          -0.013662, -0.986099,  0.165597]
+
+#Translation from camera frame to imu frame, imu^T_cam
+extrinsicTranslation: !!opencv-matrix
+   rows: 3
+   cols: 1
+   dt: d
+   data: [0.076088, -0.066955, -0.082294]
+
+#feature tracker paprameters
+max_cnt: 100            # max feature number in feature tracking
+min_dist: 20            # min distance between two features 
+freq: 0                 # frequence (Hz) of publish tracking result. At least 10Hz for good estimation. If set 0, the frequence will be same as raw image 
+F_threshold: 1.0        # ransac threshold (pixel)
+show_track: 1           # publish tracking image as topic
+equalize: 1             # if image is too dark or light, trun on equalize to find enough features
+fisheye: 0              # if using fisheye, trun on it. A circle mask will be loaded to remove edge noisy points
+
+#optimization parameters
+max_solver_time: 0.035   # max solver itration time (ms), to guarantee real time
+max_num_iterations: 10   # max solver itrations, to guarantee real time
+keyframe_parallax: 10.0  # keyframe selection threshold (pixel)
+
+#unsynchronization parameters
+estimate_td: 0           # online estimate time offset between camera and imu
+td: -0.03                # LVIO: Step 1, camera stamp - 0.03 s = LiDAR / IMU time. initial value of time offset. unit: s. readed image clock + td = real image clock (IMU clock)
+
+#rolling shutter parameters
+rolling_shutter: 0       # 0: global shutter camera, 1: rolling shutter camera
+rolling_shutter_tr: 0    # unit: s. rolling shutter read out time per frame (from data sheet). 
+
+#loop closure parameters
+loop_closure: 0                    # start loop closure
+skip_time: 0.0
+skip_dist: 0.0
+debug_image: 0                      # save raw image in loop detector for visualization prupose; you can close this function by setting 0 
+match_image_scale: 0.5
+vocabulary_file: "/config/brief_k10L6.bin"
+brief_pattern_file: "/config/brief_pattern.yml"

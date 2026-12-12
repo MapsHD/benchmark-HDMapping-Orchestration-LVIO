@@ -1,0 +1,53 @@
+<launch>
+    <!-- LVIO benchmark: R2LIVE on the BUNKER common bag (see ../../NOTES.md).
+         Livox Mid-360 + Livox IMU + D455F colour rectified at 15 Hz (the feature tracker publishes 10 Hz).
+         Based on r2live/launch/demo.launch. Needs the Lidar_offset_to_IMU and Mid-360 tag patches (Dockerfile). -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>   <!-- unused: the bag is played from outside -->
+    <arg name="out_dir" default="/lvio/out"/>
+
+    <param name="use_sim_time" value="true"/>
+
+    <arg name="config_path" default="$(arg out_dir)/config/bunker/camera.yaml"/>
+    <arg name="vins_path" default="$(find r2live)/../config/../"/>
+    <rosparam command="load" file="$(arg out_dir)/config/bunker/lio_config.yaml"/>
+
+    <!-- D455F colour compressed -> raw (the feature tracker subscribes sensor_msgs/Image, converts to mono8) -->
+    <node pkg="image_transport" type="republish" name="lvio_d455_republish" output="screen" required="true"
+          args="compressed in:=/lvio/d455_rect raw out:=/lvio/d455_rect/image_raw"/>
+
+    <node name="feature_tracker" pkg="feature_tracker" type="feature_tracker" output="log" required="true">
+        <param name="config_file" type="string" value="$(arg config_path)"/>
+        <param name="vins_folder" type="string" value="$(arg vins_path)"/>
+        <param name="image_topic" type="string" value="/lvio/d455_rect/image_raw"/>
+    </node>
+
+    <!-- Shipped parameters (demo.launch). acc_mul_G 1: the Livox IMU reports acceleration in g
+         (the code's own option "For LiVOX Avia built-in IMU"). imu_topic here is not read by the code. -->
+    <param name="imu_topic" type="string" value="/livox/imu"/>
+    <param name="if_write_to_bag" type="int" value="0"/>
+    <param name="record_bag_name" type="string" value="$(arg out_dir)/r2live_record.bag"/>
+    <param name="if_dump_log" type="int" value="0"/>
+    <param name="acc_mul_G" type="int" value="1"/>
+    <param name="lidar_drag_cam_tim" type="int" value="10"/>
+    <param name="if_lidar_start_first" type="int" value="1"/>
+
+    <!-- LiDAR front end: lidar_type 1 subscribes /livox/lidar (hard-coded, livox_ros_driver/CustomMsg),
+         publishes /laser_cloud_flat -->
+    <node pkg="r2live" type="lio_feat_extract" name="lio_feat_extract" output="log" required="true">
+        <remap from="/livox/lidar" to="/lvio/livox/lidar"/>
+    </node>
+
+    <!-- the LIO thread subscribes /livox/imu (hard-coded): already the Livox IMU topic -->
+    <node name="r2live" pkg="r2live" type="r2live" output="screen" required="true">
+        <param name="config_file" type="string" value="$(arg config_path)"/>
+        <param name="vins_folder" type="string" value="$(arg vins_path)"/>
+        <!-- LiDAR origin in the Livox IMU frame (bunker_calibration.yaml imu.T_lidar_imu, inverted), as r3live -->
+        <env name="LVIO_LIDAR_OFFSET_TO_IMU" value="-0.011 -0.02329 0.04412"/>
+    </node>
+
+    <group if="$(arg rviz)">
+        <node name="rvizvisualisation" pkg="rviz" type="rviz" output="log"
+              args="-d $(find r2live)/../config/rviz/vins_rviz_config.rviz"/>
+    </group>
+</launch>

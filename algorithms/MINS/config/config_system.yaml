@@ -1,0 +1,18 @@
+%YAML:1.0 # need to specify the file type at the top!
+# LVIO benchmark: MINS on COCO (see ../NOTES.md). The shipped config/kaist/kaist_LC/config_system.yaml. path_bag,
+# path_trajectory and path_timing are set by the launch file (ROS parameters sys_<key> override the yaml).
+
+sys:
+  verbosity: 2
+  save_timing: true
+  path_timing: "MINS_DIR/../../../../outputs/tmp/0.time"
+  save_state: false
+  path_state: "MINS_DIR/../../../../outputs/tmp/0/"
+  save_trajectory: true
+  path_trajectory: "MINS_DIR/../../../../outputs/tmp/0.txt"
+  save_prints: false
+  exp_id: 0
+
+  path_bag: "/home/wsl/Downloads/urban28.bag"
+  bag_start: 0
+  bag_durr: -1

@@ -1,0 +1,14 @@
+<launch>
+    <!-- LVIO benchmark: OKVIS2-X on the BUNKER common bag (see ../../NOTES.md). As ../okvis2x.launch, with the D455F
+         colour rectified (15 Hz, read as grey), the Livox IMU (200 Hz, g -> m/s^2 in the converter) and the Livox
+         XYZIRT points. -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>
+    <arg name="out_dir" default="/lvio/out"/>
+
+    <node pkg="lvio_okvis2x" type="okvis2x_offline.sh" name="okvis2x" output="screen" required="true"
+          args="$(arg out_dir) $(arg input_bag) $(arg out_dir)/config/bunker/okvis2.yaml $(arg out_dir)/config/bunker/se2.yaml
+                --camera-topic /lvio/d455_rect/compressed
+                --imu-topic /livox/imu --acc-scale 9.80665
+                --lidar-topic /lvio/points_xyzirt"/>
+</launch>

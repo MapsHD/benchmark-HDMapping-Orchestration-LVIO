@@ -1,0 +1,11 @@
+# CLIC on BUNKER. Base: config/livox/imu_livox.yaml. Unchanged except the comments: the topic is the same.
+# /livox/imu is in g in the common bag; clic_offline.sh multiplies the acceleration by 9.80665 in the bag CLIC
+# reads, because CLIC assumes m/s^2 (gravity fixed to (0, 0, gravity_mag), no normalisation).
+imu_topic: /livox/imu
+
+## ImuStateEstimator
+imu_excite_threshold: 1.0
+
+imu_integration_constraint_ms: 0.02
+
+gravity_mag: 9.8

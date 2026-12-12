@@ -1,0 +1,77 @@
+# SE(3)-LIVOM on COCO (Newer College Multi-Cam 2021). Values and their sources: ../NOTES.md.
+# Read by lvio/scripts/run_common_bag.py: the top-level keys are upstream's src/se3-lio/config/comfort.yaml
+# (parsed by se3_lio.config.load_node_params), the lvio: section is the benchmark's input description.
+#
+# Sources:
+#   - algorithm values (downsample, max_iter, voxel_map, residual_floor, visual): comfort.yaml unchanged,
+#     except visual.grid_size (FAST-LIVO2 rule height / 17, as comfort.yaml: 540 / 17)
+#   - IMU noise, LiDAR near cut, extrinsics, camera, time offsets: ../../FAST-LIVO2/config/coco.yaml
+#     (comfort.yaml itself copies FAST-LIVO2's GrandTour.yaml); camera: steps/1_prepare_data/coco_calibration.yaml
+#   - LiDAR noise: comfort.yaml's spinning-LiDAR (Hesai XT32) values
+sensors:
+  imu:
+    acc_cov: 0.5
+    gyr_cov: 0.01
+    b_acc_cov: 0.0001
+    b_gyr_cov: 0.0001
+
+  lidar:
+    min_range: 0.65          # FAST-LIVO2 coco.yaml blind (as COIN-LIO's Newer College config)
+    point_filter_num: 1      # as comfort.yaml: the adaptive grid handles the OS0-128 density
+    range_cov: 0.02          # m
+    angle_cov: 0.05          # deg
+
+downsample:
+  resolution: 0.1
+  target_inliers: 2000
+  max_resolution: 0.5
+  start_resolution: 0.25
+
+max_iter: 5
+
+voxel_map:
+  resolution: 0.4
+  max_layer: 2
+  layer_size: [5, 5, 5, 5, 5]
+  max_point_size: 100
+  plane_threshold: 0.001
+
+  map_sliding_en: false
+  sliding_thresh: 8.0
+  half_map_size: 100
+
+residual_floor: 0.001
+
+visual:
+  enable: true
+  max_iter: 5
+  outlier_threshold: 500
+  img_point_cov: 10000
+  patch_size: 8
+  pyramid_levels: 4
+  grid_size: 32              # 540 / 17
+
+lvio:
+  lidar_topic: /lvio/points_xyzirt                       # OS0-128, x y z intensity ring time (Step 1)
+  imu_topic: /alphasense_driver_ros/imu                  # 200 Hz, HW-synced with cam0, Kalibr reference
+  image_topic: /alphasense_driver_ros/cam0/compressed    # 30 Hz fisheye, raw (the runner undistorts it)
+  image_drop: [2, 3]         # 30 -> 10 Hz: drop 2 of every 3 (as FAST-LIVO2's topic_tools drop 2 3)
+  img_time_offset: 0.0018    # Kalibr: t_imu = t_cam + 0.0018 (added to the image stamp)
+  imu_time_offset: 0.0
+  camera:                    # cam0, Kalibr (coco_calibration.yaml)
+    resolution: [720, 540]
+    intrinsics: [352.779, 354.609, 359.035, 260.546]     # fx, fy, cx, cy
+    distortion_model: equidistant
+    distortion_coeffs: [-0.04217, -0.00413, 0.00179, -0.00063]
+  # T_imu_lidar (os_sensor in the Alphasense IMU): p_imu = R * p_lidar + T. Step 5 reads these two keys (export.yaml).
+  extrinsic_T: [-0.057101, -0.032334, -0.033106]
+  extrinsic_R: [ 0.999945, -0.004891,  0.009238,
+                -0.004830, -0.999967, -0.006607,
+                 0.009270,  0.006562, -0.999936]
+  # T_cam_lidar (os_sensor -> cam0): p_cam = Rcl * p_lidar + Pcl
+  Rcl: [-0.001446, -0.999999, -0.000559,
+         0.008235,  0.000548, -0.999966,
+         0.999965, -0.001451,  0.008234]
+  Pcl: [-0.079792, -0.024078, -0.106073]
+  backend: "threads=4"       # online backend as the COMFORT leaderboard entry (scripts/run.sh); null = off
+  map_voxel: 0.05            # m, result/map.pcd (Step 4 uses the same default)

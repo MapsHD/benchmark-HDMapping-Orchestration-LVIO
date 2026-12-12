@@ -1,0 +1,109 @@
+%YAML:1.2
+# LVIO benchmark: OKVIS2-X estimator config for BUNKER (see ../../NOTES.md).
+# The shipped config/hilti22/okvis2-lidar.yaml (no shipped config matches the BUNKER sensors; rsD455/okvis2.yaml is
+# for the D455's own IMU and depth camera, loop closure off), with only the sensor facts of BUNKER changed:
+#   - one camera: the D455F colour, rectified by Step 1 (/lvio/d455_rect: pinhole, no distortion, read as grey);
+#     T_SC = steps/1_prepare_data/bunker_calibration.yaml T_lidar_camera moved by T_lidar_imu (as MINS);
+#   - sync_cameras [0]; deep_stereo_indices removed (it names camera 1; unused without mapping_rectification);
+#   - image_delay 0.03 (bunker_calibration.yaml: camera stamp - 0.03 s = LiDAR / IMU time;
+#     OKVIS2-X: t_corrected = t_cam - image_delay);
+#   - a0 = 0 (the shipped value is the HILTI unit's initial accelerometer bias);
+#   - IMU: the Livox Mid-360 IMU, converted from g to m/s^2 by bag_to_okvis2x.py;
+#   - lidar: Livox Mid-360 (non-repetitive; ~1 deg point spacing in one 0.1 s scan), T_SL = LiDAR in the Livox IMU.
+cameras:
+  - {T_SC:
+       [-0.011442,  0.165756,  0.986100,  0.076088,
+        -0.999841,  0.011577, -0.013548, -0.066955,
+        -0.013662, -0.986099,  0.165597, -0.082294,
+         0.,        0.,        0.,        1.  ],
+     image_dimension: [640, 480],
+     distortion_coefficients: [0.0, 0.0, 0.0, 0.0],
+     distortion_type: radialtangential,
+     focal_length: [381.93, 381.16],
+     principal_point: [325.59, 239.48],
+     cam_model: pinhole,
+     camera_type: gray, #gray, rgb, gray+depth, rgb+depth
+     mapping_rectification: false,
+     slam_use: okvis} #none, okvis, okvis-depth, okvis-virtual
+
+# additional camera parameters
+camera_parameters:
+  timestamp_tolerance: 0.005 # [s] stereo frame out-of-sync tolerance
+  sync_cameras: [ 0 ] # the cameras that will be synchronised
+  image_delay: 0.03 # [s] timestamp_camera_correct = timestamp_camera - image_delay
+  online_calibration: # some parameters to set the online
+    do_extrinsics: true # Do we online-calibrate extrinsics?
+    do_extrinsics_final_ba: true # Do we calibrate extrinsics in final BA?
+    sigma_r: 0.001 # T_SCi position prior stdev [m]
+    sigma_alpha: 0.005 # T_SCi orientation prior stdev [rad]
+    sigma_r_final_ba: 0.003 # T_SCi position prior stdev in final BA [m]
+    sigma_alpha_final_ba: 0.016 # T_SCi orientation prior stdev in final BA [rad]
+  fov_scale: 1.0
+
+imu_parameters:
+  use: true
+  a_max: 176.0 # acceleration saturation [m/s^2]
+  g_max: 7.8 # gyro saturation [rad/s]
+  sigma_g_c: 20.0e-4 # gyro noise density [rad/s/sqrt(Hz)]
+  sigma_a_c: 2.0e-2 # accelerometer noise density [m/s^2/sqrt(Hz)]
+  sigma_bg: 0.01 # gyro bias prior [rad/s]
+  sigma_ba: 0.1 # accelerometer bias prior [m/s^2]
+  sigma_gw_c: 20.0e-5 #0.000266 #20.0e-5 # 4.0e-6 # gyro drift noise density [rad/s^s/sqrt(Hz)]
+  sigma_aw_c: 20.0e-3 #0.043 #20.0e-3 # 4.0e-5 # accelerometer drift noise density [m/s^2/sqrt(Hz)]
+  g: 9.81007 # Earth's acceleration due to gravity [m/s^2]
+  g0: [ 0.0, 0.0, 0.0 ] # initial gyro bias [rad/s]
+  a0: [ 0.0, 0.0, 0.0 ] # LVIO: 0 (shipped [ 0.1, 0.04, 0.15 ]: the HILTI unit's) # initial accelerometer bias [m/s^2]
+  s_a: [ 1.0, 1.0, 1.0 ]
+  # tranform Body-Sensor (IMU)
+  T_BS:
+    [1.0000, 0.0000, 0.0000, 0.0000,
+     0.0000, 1.0000, 0.0000, 0.0000,
+     0.0000, 0.0000, 1.0000, 0.0000,
+     0.0000, 0.0000, 0.0000, 1.0000]
+
+# frontend: detection etc.
+frontend_parameters:
+  detection_threshold: 50.0 #42.0 # detection threshold. By default the uniformity radius in pixels
+  absolute_threshold: 20.0 # absolute Harris corner threshold (noise floor)
+  matching_threshold: 60.0 # BRISK descriptor matching threshold
+  octaves: 0 # number of octaves for detection. 0 means single-scale at highest resolution
+  max_num_keypoints: 700 # restrict to a maximum of this many keypoints per image (strongest ones)
+  keyframe_overlap: 0.59 # minimum field-of-view overlap
+  use_cnn: false # use the CNN (if available) to filter out dynamic content / sky
+  parallelise_detection: true # Run parallel detect & describe.
+  num_matching_threads: 4 # Parallelise matching with this number of threads.
+
+# estimator parameters
+estimator_parameters:
+  num_keyframes: 5 # number of keyframes in optimisation window
+  num_loop_closure_frames: 5 # number of loop closure frames in optimisation window
+  num_imu_frames: 3 # number of frames linked by most recent nonlinear IMU error terms
+  do_loop_closures: true # whether to do VI-SLAM or VIO
+  do_final_ba: true # Whether to run a full final BA
+  enforce_realtime: false # whether to limit the time budget for optimisation
+  realtime_min_iterations: 3 # minimum number of iterations always performed
+  realtime_max_iterations: 10 # never do more than these, even if not converged
+  realtime_time_limit: 0.035 # time budget for realtime optimisation [s]
+  realtime_num_threads: 4 # number of threads for the realtime optimisation
+  full_graph_iterations: 15 # don't do more than these for the full (background) optimisation
+  full_graph_num_threads: 2 # number of threads for the full (background) optimisation
+  p_dbow: 0.4 # Match threshold for dBoW -- unfortunately this varies with setups.
+  drift_percentage_heuristic: 1.35 # % allowed drift in loop closures rel. to dist. travelled.
+
+# some options for how and what to output
+output_parameters:
+  display_topview: true # Displays top view of the trajectory. Might become slow for long sequences.
+  display_matches: false  # displays debug video and matches. May be slow.
+  display_overhead: false # debug overhead image. Is slow.
+  enable_submapping: true
+
+# some options for lidar fusion
+lidar:
+  elevation_resolution_angle: 1.0 # LVIO: Livox Mid-360, ~1 deg spacing in one scan (shipped 1.0) # only used for ray-based integration [degree]
+  azimuth_resolution_angle:   1.0 # LVIO: as above (shipped 0.18) # only used for ray-based integration [degree]
+  # Extrinsics IMU {S} <-> LiDAR {L}
+  # LVIO: livox_frame in the Livox IMU (bunker_calibration.yaml T_lidar_imu inverted: axes aligned)
+  T_SL: [ 1.0, 0.0, 0.0, -0.011,
+          0.0, 1.0, 0.0, -0.02329,
+          0.0, 0.0, 1.0,  0.04412,
+          0.0, 0.0, 0.0,  1.0]

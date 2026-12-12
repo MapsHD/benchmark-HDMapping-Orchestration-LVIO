@@ -1,0 +1,108 @@
+# LVIO benchmark: upstream config/mid360.yaml (mw-Omni-LIVO 8c7a154), the authors' Mid-360 rig (BUNKER's LiDAR
+# and IMU), with the BUNKER sensor facts: topics, the one camera and its extrinsics, the camera time offset
+# (lines marked LVIO benchmark). Everything else as shipped. Pair with camera.yaml.
+common:
+  lid_topic: "/lvio/livox/lidar" # LVIO benchmark: Mid-360 as livox_ros_driver/CustomMsg (Step 1)
+  imu_topic: "/livox/imu" # Livox built-in IMU, 200 Hz, in g (the same topic as the template)
+  img_en: 1
+  lidar_en: 1
+  ros_driver_bug_fix: false
+
+extrin_calib:
+  # lidar->IMU (the template's Mid-360 value equals BUNKER's: steps/1_prepare_data/bunker_calibration.yaml)
+  extrinsic_T: [ -0.011, -0.02329, 0.04412 ]
+  extrinsic_R: [1, 0, 0,
+                0, 1, 0,
+                0, 0, 1]
+
+  # Multi-camera extrinsics: camera-to-LiDAR transformation
+  # LVIO benchmark: the template's 4-camera rig replaced by BUNKER's one camera, the D455F colour stream
+  # rectified by Step 1, 15 -> 10 Hz and republished raw in omni_livo.launch. Rcl/Pcl as
+  # ../../FAST-LIVO2/config/bunker: p_cam = Rcl p_lidar + Pcl (vio.cpp: Rci = Rcl * Rli, as FAST-LIVO2).
+  cameras:
+    - cam_id: 0
+      img_topic: "/lvio/d455_10hz/image_raw"
+      Rcl: [-0.011442, -0.999841, -0.013662,
+             0.165756,  0.011577, -0.986099,
+             0.986100, -0.013548,  0.165597]
+      Pcl: [-0.044389, -0.138587, -0.065535]
+time_offset:
+  imu_time_offset: 0.0
+  img_time_offset: -0.03 # LVIO benchmark: D455F stamp - 0.03 s = LiDAR time (estimated, bunker_calibration.yaml)
+  exposure_time_init: 0.0
+
+preprocess:
+  point_filter_num: 1
+  filter_size_surf: 0.5 # 0.2
+  lidar_type: 1
+  scan_line: 4
+  blind: 0.5
+
+pcd_save:
+  pcd_save_en: false
+  colmap_output_en: false
+  filter_size_pcd: 0.1
+  interval: -1
+
+vio:
+  max_iterations: 5
+  outlier_threshold: 100
+  img_point_cov: 100
+  patch_size: 4
+  patch_pyrimid_level: 4
+  normal_en: true
+  raycast_en: false
+  inverse_composition_en: false
+  exposure_estimate_en: true
+  inv_expo_cov: 0.1
+  dynamic_cov_error_max: 100
+  enable_cross_camera_tracking: true   # Enable cross-camera tracking (multi-camera system)
+  enable_dynamic_covariance: false
+  max_cov_scale: 2000.0
+  min_cov_scale: 500.0
+  max_total_points: 150               # Maximum total points across all cameras
+
+
+
+imu:
+  imu_en: true
+  imu_int_frame: 30
+  acc_cov: 0.6
+  gyr_cov: 0.3
+  b_acc_cov: 0.0001
+  b_gyr_cov: 0.0001
+
+
+lio:
+  max_iterations: 5
+  dept_err: 0.02
+  beam_err: 0.05
+  min_eigen_value: 0.0025
+  voxel_size: 1.0
+  max_layer: 2
+  max_points_num: 100
+  layer_init_num: [5, 5, 5, 5, 5]
+
+local_map:
+  map_sliding_en: true  #will cause map drift, but can reduce memory usage
+  half_map_size: 50
+  sliding_thresh: 4
+  max_visual_voxels: 10000  # cap VIO feat_map size; drop oldest voxels when exceeded
+
+uav:
+  imu_rate_odom: false
+  gravity_align_en: false
+
+publish:
+  dense_map_en: true
+  pub_effect_point_en: false
+  pub_plane_en: false
+  pub_scan_num: 1
+  blind_rgb_points: 0.0
+
+evo:
+  seq_name: "frame_pose"
+  pose_output_en: true
+
+
+

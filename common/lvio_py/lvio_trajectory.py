@@ -91,11 +91,21 @@ def resolve(value, base_dir):
 
 
 def rigid_from_spec(spec, base_dir):
-    """{rotation: 9 values row-major or 'identity', translation: 3 values} (each may be {file, key}) -> 4x4."""
-    rot = resolve(spec.get('rotation', 'identity'), base_dir)
+    """{rotation: 9 values row-major or 'identity' | rotation_quat_xyzw: 4 values, translation: 3 values}
+    (each may be {file, key}) -> 4x4. The quaternion is normalised (configs round it)."""
     T = np.eye(4)
-    if not (isinstance(rot, str) and rot == 'identity'):
-        T[:3, :3] = np.asarray(rot, dtype=np.float64).reshape(3, 3)
+    if 'rotation_quat_xyzw' in spec:
+        if 'rotation' in spec:
+            raise TrajectoryError(f'give rotation or rotation_quat_xyzw, not both: {spec}')
+        q = np.asarray(resolve(spec['rotation_quat_xyzw'], base_dir), dtype=np.float64).reshape(4)
+        norm = np.linalg.norm(q)
+        if abs(norm - 1) > 1e-2:
+            raise TrajectoryError(f'not a unit quaternion (norm {norm:.4f}): {spec}')
+        T[:3, :3] = quat_to_rot((q / norm)[None])[0]
+    else:
+        rot = resolve(spec.get('rotation', 'identity'), base_dir)
+        if not (isinstance(rot, str) and rot == 'identity'):
+            T[:3, :3] = np.asarray(rot, dtype=np.float64).reshape(3, 3)
     T[:3, 3] = np.asarray(resolve(spec.get('translation', [0, 0, 0]), base_dir), dtype=np.float64).reshape(3)
     if abs(np.linalg.det(T[:3, :3]) - 1) > 1e-3:
         raise TrajectoryError(f'not a rotation matrix (det {np.linalg.det(T[:3, :3]):.4f}): {spec}')

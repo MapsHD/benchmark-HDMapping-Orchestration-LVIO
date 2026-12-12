@@ -1,0 +1,26 @@
+<launch>
+    <!-- LVIO benchmark: MINS on the BUNKER common bag (see ../../NOTES.md).
+         The shipped launch/rosbag.launch ("Directly reading the ros bag file": the `bag` node reads the bag itself
+         and exits at its end; offline mode), with:
+         - our config (config.yaml + config_*.yaml next to this file: the shipped kaist_LC with wheel and GNSS off,
+           mono, the sensor facts and imu_thresh, see NOTES.md);
+         - the bag, trajectory and timing paths as ROS parameters (sys_<key> overrides the yaml);
+         - the launch-prefix /opt/lvio/mins_offline.sh, which first writes a temporary bag in the container with
+           the topics MINS reads and the Livox IMU scaled from g to m/s^2 (x 9.80665; MINS assumes m/s^2), gives
+           the node that bag (_sys_path_bag:=) and writes out_dir/trajectory_tum.txt after the run;
+         - RViz (MINS's launch/display.rviz) instead of the ground-truth alignment node (ov_eval live_align_trajectory). -->
+    <arg name="rviz" default="false"/>
+    <arg name="input_bag" default=""/>
+    <arg name="out_dir" default="/lvio/out"/>
+
+    <node name="mins_bag" pkg="mins" type="bag" output="screen" clear_params="true" required="true"
+          launch-prefix="/opt/lvio/mins_offline.sh $(arg out_dir) $(arg input_bag) --imu /livox/imu --imu-scale 9.80665 --copy /lvio/points_xyzirt --copy /lvio/d455_rect/compressed --">
+        <param name="config_path"         type="str" value="$(arg out_dir)/config/bunker/config.yaml"/>
+        <param name="sys_path_trajectory" type="str" value="$(arg out_dir)/trajectory.txt"/>
+        <param name="sys_path_timing"     type="str" value="$(arg out_dir)/logs/mins_timing.txt"/>
+    </node>
+
+    <group if="$(arg rviz)">
+        <node pkg="rviz" type="rviz" name="rviz" output="log" args="-d $(find mins)/launch/display.rviz"/>
+    </group>
+</launch>

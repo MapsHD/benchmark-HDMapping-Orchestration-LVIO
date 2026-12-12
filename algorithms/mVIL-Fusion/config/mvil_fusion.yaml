@@ -1,0 +1,147 @@
+%YAML:1.0
+# LVIO benchmark: mVIL-Fusion on COCO (see ../NOTES.md). The shipped config/mynteye_leishen_outdoor.yaml (quad is
+# outdoor) with the sensor facts of the COCO common bag: topics, the rectified cam0 (pinhole, no distortion), the
+# extrinsics (notes/scripts/mvil_fusion_extrinsics.py) and td. Everything else as shipped.
+#common parameters
+imu_topic: "/alphasense_driver_ros/imu"     # Alphasense IMU, 200 Hz, m/s^2 (was /mynteye/imu/data_raw)
+image_topic: "/lvio/cam0_rect/image_raw"    # /lvio/cam0_rect/compressed republished raw by the launch file (was /mynteye/left/image_mono)
+lidar_topic: "/full_cloud"  #fixed
+
+use_mynteye_adapter: 1
+# mynteye_imu_srv: "d"
+model_type: PINHOLE
+camera_name: pinhole
+image_width: 720
+image_height: 540
+# LVIO benchmark: the rectified image has no distortion
+distortion_parameters:
+   k1: 0.0
+   k2: 0.0
+   p1: 0.0
+   p2: 0.0
+projection_parameters:
+   fx: 272.29
+   fy: 273.70
+   cx: 357.52
+   cy: 255.50
+
+# Extrinsic parameter between IMU and Camera.
+estimate_extrinsic: 1   # 0  Have an accurate extrinsic parameters. We will trust the following imu^R_cam, imu^T_cam, don't change it.
+                        # 1  Have an initial guess about extrinsic parameters. We will optimize around your initial guess.
+                        # 2  Don't know anything about extrinsic parameters. You don't need to give R,T. We will try to calibrate it. Do some rotation movement at beginning.                        
+#If you choose 0 or 1, you should write down the following matrix.
+#Rotation from camera frame to imu frame, imu^R_cam
+# LVIO benchmark: Kalibr T_cam_imu of cam0, inverted: cam0 in the Alphasense IMU (as lviorf / LVI-SAM); the
+# rectified image keeps cam0's rotation.
+extrinsicRotation: !!opencv-matrix
+   rows: 3
+   cols: 3
+   dt: d
+   data: [ 0.003439, -0.001005, 0.999994, 0.999976, 0.006020, -0.003433, -0.006016, 0.999981, 0.001026]
+extrinsicTranslation: !!opencv-matrix
+   rows: 3
+   cols: 1
+   dt: d
+   data: [ 0.049222, 0.047237, -0.009400 ]
+
+# LVIO benchmark: gt_rli/gt_tli = the IMU pose in the LiDAR frame (p_L = R p_I + t; used as the LiDAR-IMU
+# extrinsic, USE_ES is off): the Alphasense IMU in os_sensor (as lviorf params_lidar.yaml).
+gt_rli: !!opencv-matrix
+   rows: 3
+   cols: 3
+   dt: d
+   data: [ 0.999945, -0.004830, 0.009270, -0.004891, -0.999967, 0.006562, 0.009238, -0.006607, -0.999936]
+gt_tli: !!opencv-matrix
+   rows: 3
+   cols: 1
+   dt: d
+   data: [ 0.057249, -0.032395, -0.032790 ]
+
+# LVIO benchmark: gt_rlc/gt_tlc = the camera pose in the LiDAR frame (p_L = R p_C + t; feature depth) = T_LI T_IC.
+gt_rlc: !!opencv-matrix
+   rows: 3
+   cols: 3
+   dt: d
+   data: [ -0.001447, 0.008236, 0.999965, -0.999999, 0.000547, -0.001451, -0.000559, -0.999966, 0.008235]
+gt_tlc: !!opencv-matrix
+   rows: 3
+   cols: 1
+   dt: d
+   data: [ 0.106153, -0.079933, -0.023248 ]
+
+
+#feature traker paprameters
+max_cnt: 150           # 150 max feature number in feature tracking
+min_dist: 30            # 30 min distance between two features 
+freq: 10                #indoor:15 outdoor:10  # frequence (Hz) of publish tracking result. At least 10Hz for good estimation. If set 0, the frequence will be same as raw image 
+F_threshold: 1.0        # ransac threshold (pixel)
+show_track: 1           # 1：publish tracking image as topic 0：publish lidar tracked image(green)
+equalize: 1             # if image is too dark or light, trun on equalize to find enough features
+fisheye: 0              # if using fisheye, trun on it. A circle mask will be loaded to remove edge noisy points
+
+#optimization parameters
+max_solver_time: 0.05  # max solver itration time (ms), to guarantee real time
+max_num_iterations: 30   # max solver itrations, to guarantee real time
+keyframe_parallax: 10.0 # keyframe selection threshold (pixel)
+
+#imu parameters       The more accurate parameters you provide, the better performance
+# acc_n: 0.002065          # accelerometer measurement noise standard deviation. #0.599298904976
+# gyr_n: 0.000519        # gyroscope measurement noise standard deviation.     #0.198614898699
+acc_n: 0.1          # accelerometer measurement noise standard deviation. #0.599298904976
+gyr_n: 0.01        # gyroscope measurement noise standard deviation.     #0.198614898699
+acc_w: 0.00667         # accelerometer bias random work noise standard deviation.  #0.02
+gyr_w: 0.00088056       # gyroscope bias random work noise standard deviation.     #4.0e-5
+
+#initialization parameters
+PBC_UX: -0.04
+PBC_LX: -0.06
+PBC_UY: 0.01
+PBC_LY: -0.01
+PBC_UZ: 0.01
+PBC_LZ: -0.01
+PLB_UX: 0.15
+PLB_LX: 0.08
+PLB_UY: 0.03
+PLB_LY: -0.03
+PLB_UZ: -0.10
+PLB_LZ: -0.17
+g_norm: 9.795    # gravity magnitude  9.7944
+g_direction: !!opencv-matrix
+   rows: 3
+   cols: 1
+   dt: d
+   data: [0.0,0.0,0.0]
+ANGLE_VI: 30
+
+#unsynchronization parameters
+estimate_td: 1                      # online estimate time offset between camera and imu
+td: 0.0018                        # LVIO benchmark: Kalibr, t_imu = t_cam + 0.0018 (was 0.00003). readed image clock + td = real image clock (IMU clock)
+
+#rolling shutter parameters
+rolling_shutter: 0                  # 0: global shutter camera, 1: rolling shutter camera
+rolling_shutter_tr: 0               # unit: s. rolling shutter read out time per frame (from data sheet). 
+
+#visualization parameters
+save_image: 0                   # save image in pose graph for visualization prupose; you can close this function by setting 0 
+visualize_imu_forward: 0        # output imu forward propogation to achieve low latency and high frequence results
+visualize_camera_size: 0.5      # size of camera marker in RVIZ
+
+#lidar compensator parameters
+LidarTimeStep: 0.1
+MinDistance: 0.5
+MaxDistance: 60.0
+
+#fast-gicp
+LeafSize: 0.5
+NumThreads: 5
+TransformationEpsilon: 0.0005
+MaxCorrespondenceDistance: 0.8
+
+#lidar constraint 
+show_lidar_constraint: 0 #white(lidar icp fail) green(VIO good) red(VIO drift) blue(zero velocity) purple(pure rotation)
+show_lidar2cam: 0 #show unit sphere pointcloud and tem_lidar_map project to camera image
+
+add_lidar2cam: 1
+add_lidar2lidar: 0 
+add_lps: 0 
+

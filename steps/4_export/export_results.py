@@ -16,11 +16,12 @@ leaves no half-written folder):
 Spec sources (see the export.yaml files):
     trajectory  odometry   nav_msgs/Odometry topic of recorded-<id>.bag; 'stamp_from: <topic>' takes each
                            pose's time from the header of the n-th message of that topic (for algorithms that
-                           stamp odometry with ros::Time::now())
+                           stamp odometry with ros::Time::now()); 'stamp_from_order: after' when that message
+                           is published right after the odometry and stamped later (RI-LIO: scan start vs end)
                 tum_file   a TUM file the algorithm wrote (glob relative to the run folder, one match)
                 path_last  the poses of the last nav_msgs/Path message of a topic
     map         accumulate world-frame PointCloud2 topic of recorded-<id>.bag, summed
-                pcd        a PCD file the algorithm saved (ascii or binary)
+                pcd        a PCD file the algorithm saved (ascii, binary or binary_compressed)
                 reconstruct  LiDAR scans of the common bag (per-point 'time' from the header = scan start)
                            placed with the exported trajectory, interpolated per point, and the LiDAR pose in
                            the body frame ('extrinsic'); used when an algorithm saves no map
@@ -136,17 +137,25 @@ def trajectory_from_tum(path):
     return Trajectory(t, p, q, f'file {path.name}')
 
 
-def trajectory_from_odometry(bag, topic, stamp_from=None):
+def trajectory_from_odometry(bag, topic, stamp_from=None, order='before'):
     """Odometry poses; with stamp_from, the n-th pose takes the header stamp of the n-th stamp_from message.
 
-    stamp_from is for algorithms that stamp odometry with the publish time but publish a message with the
-    measurement time in the same iteration (stamp_from first, then the odometry). The pairing is checked
-    with the bag record times: at least 98 % of the odometry messages must arrive after their partner and
-    before the partner's successor, and the paired messages must be much closer in record time (median)
-    than the pairs shifted by one message, which are a whole iteration apart. Both hold however far the
-    algorithm falls behind real time, and the gap test also works when both messages arrive within
-    milliseconds (small clouds, e.g. a Livox Mid-360).
+    stamp_from is for algorithms whose odometry stamp is not the time of the pose, but which publish a message
+    with that time in the same iteration. order says which comes first:
+        'before' (r3live)  stamp_from first, then the odometry, stamped with the publish time (not earlier
+                           than the stamp_from stamp);
+        'after'  (RI-LIO)  the odometry first, stamped with the scan start, then stamp_from, stamped with the
+                           scan end the pose belongs to (not earlier than the odometry stamp).
+    The pairing is checked with the bag record times: at least 98 % of the odometry messages must arrive in
+    their partner's slot (after the partner and before its successor; for 'after', before the partner and
+    after its predecessor), and the paired messages must be clearly closer in record time (median gap below
+    0.8 of the gap of the pairs shifted by one message either way). Both hold however far the algorithm falls
+    behind real time, and the gap test also works when both messages arrive within milliseconds (small
+    clouds, e.g. a Livox Mid-360). A real off-by-one fails it: one of the two shifted pairings is then the
+    true one, and the closer one.
     """
+    if order not in ('before', 'after'):
+        raise ExportError(f"stamp_from_order must be 'before' or 'after', not {order!r}")
     t, p, q, pub, rec, rec_from = [], [], [], [], [], []
     with AnyReader([bag]) as reader:
         for conn, bag_t, raw in reader.messages(connections=connection(reader, topic, bag)):
@@ -166,33 +175,46 @@ def trajectory_from_odometry(bag, topic, stamp_from=None):
     if len(t) != len(pub):
         raise ExportError(f'{topic} has {len(pub)} messages but {stamp_from} has {len(t)}: cannot pair stamps')
     rec, rec_from = np.asarray(rec, dtype=np.int64), np.asarray(rec_from, dtype=np.int64)
+    tol = 2_000_000  # 2 ms
 
     def interleaved(odom, other):
-        """Fraction of odometry messages recorded after their partner and before the partner's successor."""
-        nxt = np.append(other[1:], np.iinfo(np.int64).max)
-        tol = 2_000_000  # 2 ms
-        return float(((odom >= other - tol) & (odom <= nxt + tol)).mean())
+        """Fraction of odometry messages recorded in their partner's slot (see the docstring)."""
+        if order == 'before':
+            nxt = np.append(other[1:], np.iinfo(np.int64).max - tol)   # sentinel: + tol must not overflow
+            return float(((odom >= other - tol) & (odom <= nxt + tol)).mean())
+        prv = np.insert(other[:-1], 0, np.iinfo(np.int64).min + tol)
+        return float(((odom <= other + tol) & (odom >= prv - tol)).mean())
 
     def median_gap(odom, other):
         return float(np.median(np.abs(odom - other))) / NS
 
-    # The pairs must be in record order, and much closer in record time than the pairs shifted by one
-    # message (which are a whole iteration apart). The ordering alone cannot tell a shift apart when both
-    # messages arrive within the tolerance (small clouds, e.g. a Livox Mid-360: median gap 0 ms).
+    # The pairs must be in record order, and clearly closer in record time than the pairs shifted by one
+    # message. The ordering alone cannot tell a shift apart when both messages arrive within the tolerance
+    # (small clouds, e.g. a Livox Mid-360: median gap 0 ms). Observed gap ratios: reg-1 0.00, stairs 0.33,
+    # COCO quads 0.50-0.67 (r3live behind real time publishes the dense Ouster cloud 30-40 ms after the
+    # odometry, of a ~100 ms iteration), so the limit is 0.8, not 0.5.
     paired = interleaved(rec, rec_from)
     gap = median_gap(rec, rec_from)
     gap_shifted = min(median_gap(rec[:-1], rec_from[1:]), median_gap(rec[1:], rec_from[:-1]))
-    lag = (np.asarray(pub, dtype=np.int64) - np.asarray(t, dtype=np.int64)) / NS
-    if paired < 0.98 or gap >= 0.5 * gap_shifted or lag.min() < 0:
-        raise ExportError(f'{topic} and {stamp_from} do not pair 1:1: {paired:.1%} of the pairs are in record '
-                          f'order; median record gap {gap * 1000:.1f} ms paired vs {gap_shifted * 1000:.1f} ms '
-                          f'shifted by one; publish-minus-stamp min {lag.min():.3f} s')
+    # How much later the taken stamp is than the odometry's own ('before': the odometry's is the later one)
+    shift = (np.asarray(t, dtype=np.int64) - np.asarray(pub, dtype=np.int64)) / NS
+    if order == 'before':
+        shift = -shift
+    if paired < 0.98 or gap >= 0.8 * gap_shifted or shift.min() < 0:
+        raise ExportError(f'{topic} and {stamp_from} do not pair 1:1 (stamp_from_order {order}): {paired:.1%} of '
+                          f'the pairs are in record order; median record gap {gap * 1000:.1f} ms paired vs '
+                          f'{gap_shifted * 1000:.1f} ms shifted by one; stamp difference min {shift.min():.3f} s')
     traj.t_ns = np.asarray(t, dtype=np.int64)
     traj.source = f'{topic} in {bag.name}, stamps from {stamp_from}'
-    traj.notes.append(f'pose stamps taken from the paired {stamp_from} message ({paired:.1%} of the pairs in '
-                      f'record order; median record gap {gap * 1000:.1f} ms paired vs {gap_shifted * 1000:.1f} ms '
-                      f'shifted by one); the publish-time stamps lagged by median {np.median(lag):.2f} s, '
-                      f'max {lag.max():.2f} s (processing behind real time)')
+    if order == 'before':
+        moved = (f'the publish-time stamps lagged by median {np.median(shift):.2f} s, max {shift.max():.2f} s '
+                 f'(processing behind real time)')
+    else:
+        moved = (f'the odometry stamps were earlier by median {np.median(shift) * 1000:.1f} ms '
+                 f'(min {shift.min() * 1000:.1f}, max {shift.max() * 1000:.1f} ms)')
+    traj.notes.append(f'pose stamps taken from the paired {stamp_from} message, published {order} the odometry '
+                      f'({paired:.1%} of the pairs in record order; median record gap {gap * 1000:.1f} ms paired '
+                      f'vs {gap_shifted * 1000:.1f} ms shifted by one); {moved}')
     return traj
 
 
@@ -229,7 +251,8 @@ def trajectory_coverage(traj, common_bag):
 def load_trajectory(spec, run_dir, bag):
     source = spec.get('source')
     if source == 'odometry':
-        return trajectory_from_odometry(bag, spec['topic'], spec.get('stamp_from'))
+        return trajectory_from_odometry(bag, spec['topic'], spec.get('stamp_from'),
+                                        spec.get('stamp_from_order', 'before'))
     if source == 'tum_file':
         return trajectory_from_tum(one_file(run_dir, spec['file']))
     if source == 'path_last':
@@ -290,8 +313,43 @@ def attr_fields(attribute):
     return ATTR_FIELDS[attribute]
 
 
+def lzf_decompress(data, out_len):
+    """LZF (liblzf, as PCL's binary_compressed PCD) -> bytes of length out_len."""
+    out = bytearray(out_len)
+    ip = op = 0
+    n = len(data)
+    while ip < n:
+        ctrl = data[ip]
+        ip += 1
+        if ctrl < 32:                              # literal run of ctrl + 1 bytes
+            length = ctrl + 1
+            out[op:op + length] = data[ip:ip + length]
+            ip += length
+            op += length
+            continue
+        length = ctrl >> 5                         # back reference
+        if length == 7:
+            length += data[ip]
+            ip += 1
+        length += 2
+        ref = op - ((ctrl & 0x1f) << 8) - data[ip] - 1
+        ip += 1
+        if ref < 0 or op + length > out_len:
+            raise ExportError('corrupt LZF data')
+        dist = op - ref
+        if dist >= length:
+            out[op:op + length] = out[ref:ref + length]
+        else:                                      # overlapping: repeat the last dist bytes
+            chunk = bytes(out[ref:op])
+            out[op:op + length] = (chunk * (length // dist + 1))[:length]
+        op += length
+    if op != out_len:
+        raise ExportError(f'LZF data decompressed to {op} bytes, expected {out_len}')
+    return bytes(out)
+
+
 def read_pcd(path):
-    """Read a PCD file (ascii or binary) into a structured array."""
+    """Read a PCD file (ascii, binary or binary_compressed) into a structured array."""
     with open(path, 'rb') as f:
         header = {}
         while True:
@@ -321,6 +379,23 @@ def read_pcd(path):
         if len(body) < n * dtype.itemsize:
             raise ExportError(f'{path}: truncated binary data')
         return np.frombuffer(body, dtype=dtype, count=n)
+    if kind == 'binary_compressed':
+        # uint32 compressed size, uint32 uncompressed size, LZF data; uncompressed, each field is stored
+        # for all points before the next field (structure of arrays)
+        if len(body) < 8:
+            raise ExportError(f'{path}: truncated binary_compressed header')
+        c_size, u_size = np.frombuffer(body[:8], dtype='<u4')
+        if u_size != n * dtype.itemsize:
+            raise ExportError(f'{path}: uncompressed size {u_size} != {n} points x {dtype.itemsize} bytes')
+        raw = lzf_decompress(body[8:8 + int(c_size)], int(u_size))
+        out = np.empty(n, dtype=dtype)
+        offset = 0
+        for name in names:
+            field = dtype.fields[name][0]
+            count = field.itemsize // field.base.itemsize
+            out[name] = np.frombuffer(raw, dtype=field.base, count=n * count, offset=offset).reshape(out[name].shape)
+            offset += n * field.itemsize
+        return out
     if kind == 'ascii':
         if any(c > 1 for c in counts):
             raise ExportError(f'{path}: ascii PCD with COUNT > 1 is not supported')

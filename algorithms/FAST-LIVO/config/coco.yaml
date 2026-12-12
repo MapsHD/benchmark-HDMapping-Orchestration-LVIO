@@ -1,0 +1,51 @@
+# FAST-LIVO (v1) on COCO (Newer College Multi-Cam 2021). Values and their sources: ../NOTES.md.
+# Template: upstream config/NTU_VIRAL.yaml (the Ouster config), unchanged except the sensor-specific values
+# marked "COCO". Extrinsics and camera: as ../../FAST-LIVO2/config/coco.yaml (same conventions), with the
+# rectified cam0 (steps/1_prepare_data/coco_calibration.yaml, cam0_rect: rotation I, so the same extrinsic).
+feature_extract_enable : 0
+point_filter_num : 4
+max_iteration : 10
+dense_map_enable : 1
+filter_size_surf : 0.5 # 0.3
+filter_size_map : 0.5 # 0.4
+cube_side_length : 20
+grid_size : 40
+patch_size : 8
+img_enable : 1
+lidar_enable : 1
+outlier_threshold : 50       # as NTU_VIRAL (user decision 2026-12-01: keep; README suggests 500-1000 for bright scenes)
+ncc_en: true
+ncc_thre: 0.5
+img_point_cov : 1000
+laser_point_cov : 0.001
+pose_output_en: true         # COCO/LVIO: Log/trajectory_imu.txt -> result/ (IMU pose at scan end, lvio/patch_fast_livo.py)
+delta_time: 0.0018           # COCO: added to the image stamp; Kalibr t_imu = t_cam + 0.0018
+
+common:
+    lid_topic:  "/os_cloud_node/points"          # COCO: Ouster OS0-128, native layout (t u32 ns, ring u8)
+    imu_topic:  "/alphasense_driver_ros/imu"     # COCO: 200 Hz, HW-synced with cam0, Kalibr reference
+
+preprocess:
+    lidar_type: 3 # Ouster
+    scan_line: 128           # COCO: OS0-128
+    blind: 0.65              # COCO: as FAST-LIVO2 / COIN-LIO (NTU's 4 m is a drone-body cut)
+
+mapping:
+    acc_cov_scale: 100 #10
+    gyr_cov_scale: 10000 #10
+    # COCO: T_imu_lidar (os_sensor in the Alphasense IMU): p_imu = R * p_lidar + T. Step 5 reads these keys.
+    extrinsic_T: [-0.057101, -0.032334, -0.033106]
+    extrinsic_R: [ 0.999945, -0.004891,  0.009238,
+                  -0.004830, -0.999967, -0.006607,
+                   0.009270,  0.006562, -0.999936]
+
+pcd_save:
+    pcd_save_en: false       # the map is recorded from /cloud_registered instead
+
+camera:
+    img_topic: /lvio/cam0_10hz/image_raw    # COCO: cam0 rectified, 30 -> 10 Hz, republished raw (fast_livo.launch)
+    # COCO: T_cam_lidar (os_sensor -> cam0): p_cam = Rcl * p_lidar + Pcl
+    Rcl: [-0.001446, -0.999999, -0.000559,
+           0.008235,  0.000548, -0.999966,
+           0.999965, -0.001451,  0.008234]
+    Pcl: [-0.079792, -0.024078, -0.106073]

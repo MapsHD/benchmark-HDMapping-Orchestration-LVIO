@@ -1,0 +1,28 @@
+# Step 4 export and Step 5 evaluation of a FAST-LIVO (v1) run (keys explained in steps/4_export/export_results.py and steps/5_evaluate_trajectories/evaluate_trajectories.py).
+frames:
+  world: camera_init (first Alphasense IMU pose)
+  body: Alphasense IMU (z down)
+lidar_extrinsic:                   # Step 5: LiDAR (os_sensor) pose in the body frame, as FAST-LIVO is configured
+  rotation: {file: config/coco.yaml, key: mapping.extrinsic_R}       # row-major, p_imu = R p_lidar + T
+  translation: {file: config/coco.yaml, key: mapping.extrinsic_T}
+trajectory:
+  # FAST-LIVO's TUM file (pose_output_en), patched by lvio/patch_fast_livo.py: the IMU pose after each LIO
+  # update, stamped with the scan end. /aft_mapped_to_init is still recorded, but it is stamped with
+  # ros::Time::now() (laserMapping.cpp:919) and also carries the VIO-update poses.
+  source: tum_file
+  file: result/trajectory_imu.txt
+map:
+  # With images on, only the VIO step publishes /cloud_registered: the scan's points inside the camera view,
+  # coloured from the image (publish_frame_world_rgb, laserMapping.cpp:710). FAST-LIVO's colour map.
+  source: accumulate
+  topic: /cloud_registered
+  attribute: rgb
+  description: sum of the coloured /cloud_registered clouds (only points seen by the camera)
+datasets:                          # per-dataset overrides of the keys above (merged into them)
+  BUNKER:
+    frames:
+      world: camera_init (first Livox IMU pose)
+      body: Livox Mid-360 IMU
+    lidar_extrinsic:
+      rotation: {file: config/bunker/fast_livo.yaml, key: mapping.extrinsic_R}
+      translation: {file: config/bunker/fast_livo.yaml, key: mapping.extrinsic_T}

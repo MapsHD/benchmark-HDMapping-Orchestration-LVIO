@@ -1,0 +1,37 @@
+# Step 4 export and Step 5 evaluation of an OKVIS2-X run (keys explained in steps/4_export/export_results.py and steps/5_evaluate_trajectories/evaluate_trajectories.py).
+# OKVIS2-X's configs are OpenCV YAML (%YAML:1.2), which PyYAML does not read: the LiDAR extrinsic is given here as
+# values, equal to config/okvis2.yaml lidar/T_SL (config/bunker/ for BUNKER).
+frames:
+  world: W (OKVIS2-X world frame, gravity aligned at initialisation, z up)
+  body: Alphasense IMU (the CSV trajectories hold T_WS, the IMU pose)
+lidar_extrinsic:                   # Step 5: LiDAR (os_sensor) pose in the body frame = lidar/T_SL
+  rotation: [0.999945, -0.004891, 0.009238, -0.004830, -0.999967, -0.006607, 0.009270, 0.006562, -0.999936]
+  translation: [-0.057101, -0.032334, -0.033106]
+trajectory:
+  # The causal trajectory okvis2x/okvis2-slam-calib_trajectory.csv (lvio/okvis2x_outputs.py): the estimator's newest
+  # state after each optimisation, one per image (30 Hz on COCO, 15 Hz on BUNKER), stamped with the image time.
+  source: tum_file
+  file: okvis2x_trajectory_tum.txt
+extra_trajectories:
+  final:                           # okvis2-slam-calib-final_trajectory.csv: all states after the run (loop-closed)
+    source: tum_file
+    file: okvis2x_final_trajectory_tum.txt
+  final_ba:                        # okvis2-slam-calib-final-ba_trajectory.csv: after the final bundle adjustment
+    source: tum_file
+    file: okvis2x_final_ba_trajectory_tum.txt
+map:
+  # OKVIS2-X's own map: the vertices of its supereight2 submap meshes (okvis2x/mesh_kf*.ply), which it saves at the
+  # end with each submap's final pose (world frame), merged by lvio/okvis2x_outputs.py. Occupancy surfaces, so no
+  # intensity.
+  source: pcd
+  file: okvis2x_map.pcd
+  attribute: null
+  description: OKVIS2-X's submap meshes (supereight2 occupancy surfaces, final submap poses), vertices
+datasets:                          # per-dataset overrides of the keys above (merged into them)
+  BUNKER:
+    frames:
+      world: W (OKVIS2-X world frame, gravity aligned at initialisation, z up)
+      body: Livox Mid-360 IMU (the CSV trajectories hold T_WS, the IMU pose)
+    lidar_extrinsic:               # = config/bunker/okvis2.yaml lidar/T_SL
+      rotation: identity
+      translation: [-0.011, -0.02329, 0.04412]

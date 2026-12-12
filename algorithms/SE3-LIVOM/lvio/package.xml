@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>se3_livom_lvio</name>
+  <version>0.1.0</version>
+  <description>LVIO benchmark runner for SE(3)-LIVOM: feeds a common bag to the se3_lio Python package.</description>
+  <maintainer email="noreply@example.com">LVIO benchmark</maintainer>
+  <license>GPL-2.0</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+  <exec_depend>rospy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>rviz</exec_depend>
+</package>

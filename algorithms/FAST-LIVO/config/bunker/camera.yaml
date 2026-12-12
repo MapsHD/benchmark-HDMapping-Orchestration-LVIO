@@ -1,0 +1,14 @@
+# D455F colour rectified (/lvio/d455_rect, Step 1): pinhole without distortion, bunker_calibration.yaml camera_rect.
+# FAST-LIVO hard-codes the pinhole projection in places (lidar_selection.cpp:97, :400), and vikit's Pinhole has
+# no k3, so the raw plumb_bob stream is not used.
+cam_model: Pinhole
+cam_width: 640
+cam_height: 480
+cam_fx: 381.93
+cam_fy: 381.16
+cam_cx: 325.59
+cam_cy: 239.48
+cam_d0: 0.0
+cam_d1: 0.0
+cam_d2: 0.0
+cam_d3: 0.0

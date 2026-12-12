@@ -1,0 +1,50 @@
+# LVIO benchmark: COIN-BIEVR on BUNKER (Livox Mid-360 and its built-in IMU). The fork's shipped Mid-360 config
+# config/sensor_configs/grandtour_livox.yaml, with only the BUNKER sensor facts changed (lines marked LVIO benchmark,
+# see ../../NOTES.md), plus the debug block at the end. params.yaml is the shipped one.
+
+topics:
+  # LVIO benchmark: the common bag's livox_ros_driver/CustomMsg copy of the Livox scans (gen1 type; its header stamp
+  # equals the scan timebase, which the gen1 reader uses) and the Livox IMU.
+  pointcloud: "/lvio/livox/lidar"
+  imu: "/livox/imu"
+
+calibration: # T_IMU_LIDAR (LiDAR -> IMU)
+  # Shipped value, identical to BUNKER's (steps/1_prepare_data/bunker_calibration.yaml): the Mid-360 IMU offset.
+  translation: [-0.011, -0.02329, 0.04412]
+  rotation: [1, 0, 0,
+             0, 1, 0,
+             0, 0, 1]
+
+lidar:
+  min_range_m: 1 # Exclude points closer than this range [m]
+  min_intensity: 2 # Exclude points dimmer than this, < 0 disables
+
+imu:
+  # LVIO benchmark: the BUNKER Livox IMU reports acceleration in g (GrandTour's topic is m/s^2: shipped 0).
+  normalized: 1 # Accelerometer reports g (> 0: multiplied by g)
+
+# Photometric preprocessing. Only used when optimization.intensity_residual is enabled.
+optimization:
+  # intensity_max_range: 8 # Intensity falls off too fast beyond this to be comparable [m]
+  intensity_min_incidence_angle_deg: 2 # Skip surfaces seen edge-on. 0 disables
+
+image:
+  intensity_scale: 2.5 # Raw intensity -> ~0-255, 90th percentile near 230
+  projector_type: "spherical"
+  line_removal: False
+  width: 740
+  height: 80
+  fov_up_deg: 50
+  fov_down_deg: -10
+  phi_offset_deg: 0
+  blur: False
+  brightness_filter: True
+  window: [31, 13]
+  # LVIO benchmark: the shipped 'masks: [[0, 0, 700, 20]]' ([x, y, width, height] per mask) blanks a region of the
+  # GrandTour rig's intensity image; it is a fact of that mount, not of the Mid-360, so it is not used on BUNKER.
+
+# LVIO benchmark: the trajectory file (TUM, IMU pose at scan end). The loader merges params.yaml and this file per
+# key, this file winning, so this sets only debug.trajectory_path. /lvio/out is the run's output folder in the
+# container (common/ros1_session.sh).
+debug:
+  trajectory_path: "/lvio/out/trajectory.tum"

@@ -1,0 +1,59 @@
+%YAML:1.0 # need to specify the file type at the top!
+# LVIO benchmark: MINS on BUNKER (see ../../NOTES.md). The shipped config/kaist/kaist_LC/config_camera.yaml with
+# one camera (we have one), mono, and its sensor facts. Everything else as shipped.
+
+cam:
+  enabled: true
+  # LVIO benchmark: one camera (was 2)
+  max_n: 1
+  # LVIO benchmark: mono (was true)
+  use_stereo: false
+  stereo_pair: [0, 1]
+  do_calib_ext: false
+  do_calib_int: true
+  do_calib_dt: false
+  n_pts: 1500
+  fast: 30
+  grid_x: 15
+  grid_y: 15
+  min_px_dist: 15
+  knn: 0.65
+  downsample: true
+  histogram_method: "HISTOGRAM" # NONE, HISTOGRAM, CLAHE
+  max_slam: 0
+  max_msckf: 50
+  feat_rep: "GLOBAL_FULL_INVERSE_DEPTH"
+  init_cov_dt: 1e-4
+  init_cov_ex_o: 1e-4
+  init_cov_ex_p: 1e-4
+  init_cov_in_k: 1e-2
+  init_cov_in_c: 1e-1
+  init_cov_in_r: 1e-6
+  sigma_px: 2
+  chi2_mult: 1
+
+  # feature related
+  fi_min_dist: 0.25
+  fi_max_dist: 150
+  fi_max_baseline: 2000
+  fi_max_cond_number: 10000
+
+  # ==================================================================
+  # ==================================================================
+
+cam0:
+  # LVIO benchmark: the D455F colour stream undistorted to a pinhole camera (steps/1_prepare_data/
+  # bunker_calibration.yaml camera_rect), JPEG (MINS's bag reader decodes sensor_msgs/CompressedImage itself).
+  # bunker_calibration.yaml time_offset_s: camera stamp + offset = LiDAR (= Livox IMU) time
+  timeoffset: -0.03
+  # rotation from camera to IMU R_CtoI, position of camera in IMU p_CinI (T_lidar_camera moved by T_lidar_imu)
+  T_imu_cam:
+    - [-0.011442,  0.165756,  0.986100,  0.076088]
+    - [-0.999841,  0.011577, -0.013548, -0.066955]
+    - [-0.013662, -0.986099,  0.165597, -0.082294]
+    - [0.0, 0.0, 0.0, 1.0]
+  distortion_coeffs: [0.0, 0.0, 0.0, 0.0]
+  distortion_model: radtan
+  intrinsics: [381.93, 381.16, 325.59, 239.48]
+  resolution: [640, 480]
+  topic: "/lvio/d455_rect/compressed"

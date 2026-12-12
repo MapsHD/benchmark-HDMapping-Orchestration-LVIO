@@ -18,7 +18,11 @@
 #   LVIO_NEEDS_DISPLAY=1 the algorithm opens GUI windows: with LVIO_RVIZ=0 the session starts Xvfb
 #                        (the image must contain xvfb)
 #   LVIO_SHUTDOWN_TIMEOUT seconds allowed for a graceful stop / map saving (default 180)
+#   LVIO_DRAIN_SECONDS   play mode: seconds the algorithm keeps running after the bag ends, so that a
+#                        backlog is processed before the recorder stops and SIGINT arrives (default 10)
 #   LVIO_CONTAINER_HOME  HOME inside the container (optional, default /tmp)
+#   LVIO_GPU=1           the algorithm needs the NVIDIA GPU: the container gets 'docker run --gpus all'
+#                        (needs the NVIDIA Container Toolkit)
 # User settings:
 #   LVIO_RVIZ=0          run without RViz (headless). Default 1: show RViz, which needs an X session
 #                        and runs 'xhost +local:docker'
@@ -82,6 +86,9 @@ done
 # --init forwards it to ros1_session.sh, which stops the run gracefully. With -it, Ctrl-C would
 # only reach whichever command is in the container's foreground at that moment.
 DOCKER_ARGS=(--rm --init)
+if [ "${LVIO_GPU:-0}" = 1 ]; then
+    DOCKER_ARGS+=(--gpus all)
+fi
 LVIO_RVIZ="${LVIO_RVIZ:-1}"
 check_rviz_display || exit 1
 if [ "$LVIO_RVIZ" = 1 ]; then
@@ -102,6 +109,7 @@ docker run "${DOCKER_ARGS[@]}" \
     -e LVIO_RESULT_GLOB="${LVIO_RESULT_GLOB:-}" \
     -e LVIO_NEEDS_DISPLAY="${LVIO_NEEDS_DISPLAY:-0}" \
     -e LVIO_SHUTDOWN_TIMEOUT="${LVIO_SHUTDOWN_TIMEOUT:-180}" \
+    -e LVIO_DRAIN_SECONDS="${LVIO_DRAIN_SECONDS:-10}" \
     -e LVIO_INPUT_BAG="/lvio/in/$(basename "$INPUT")" \
     -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
     -e HOME="${LVIO_CONTAINER_HOME:-/tmp}" \

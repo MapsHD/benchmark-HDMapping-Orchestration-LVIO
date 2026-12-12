@@ -1,0 +1,104 @@
+# PA-LVIO on COCO (Newer College Multi-Cam 2021). Values and their sources: ../NOTES.md.
+# Template: upstream config/lvio_r3live.yaml (handheld, consumer MEMS IMU, frame-to-map and LiDAR depth on),
+# unchanged except the values marked "LVIO" (paths, play mode) and "COCO" (sensor facts).
+# Quaternions are (x, y, z, w); the body frame b is the IMU, which PA-LVIO requires front-right-down:
+# the Alphasense IMU is already z down (mean acc at rest ~ (-0.6, -0.2, -9.6) m/s^2), so it is used as is.
+
+# 结果输出路径
+outputpath: "/lvio/out"              # LVIO: the run's output dir (out_dir of the launch file)
+is_make_outputdir: false             # LVIO: write there directly (true adds a T<date> subfolder)
+
+# 是否开启可视化
+is_use_visualization: true
+
+# ROS接口配置
+ros:
+    imu_topic: /alphasense_driver_ros/imu          # COCO: 200 Hz, m/s^2, z down
+    image_topic: /lvio/cam0_rect/compressed        # COCO: cam0 rectified (pinhole, no distortion), JPEG, 30 Hz
+    lidar_topic: /os_cloud_node/points             # COCO: Ouster OS0-128, native layout (t u32 ns, ring u8)
+    use_compressed_image: true # 使用压缩图像
+
+    # 读取ROS包
+    is_read_bag: false               # LVIO: the bag is played into the node (play mode, launch/lvio.launch)
+    bag_file: ""
+
+# IMU噪声建模参数
+imu:
+    imudatarate: 200 # IMU原始数据频率, Hz
+
+    arw: 1.0 # deg/sqrt(hr)
+    vrw: 2.0 # m/sqrt(hr)
+    gbstd: 100 # deg/hr
+    abstd: 200 # mGal
+    corrtime: 1.0 # hr
+
+    gb_prior_std: 1500 # deg/hr
+    ab_prior_std: 15000 # mGal
+
+# 优化器
+optimizer:
+    optimize_reprojection_std: 1.5 # 像素重投影误差
+    optimize_point_to_plane_std: 0.1 # 点到面观测协方差, m
+    optimize_window_size: 10 # 滑动窗口大小
+    optimize_calculate_covariance: false # 是否计算输出最新状态协方差
+
+    optimize_estimate_cam_extrinsic: true # 是否估计相机和IMU的外参
+    optimize_estimate_cam_td: true # 是否估计相机和IMU之间的时间间隔
+    optimize_cam_extrinsic_accurate: true # 相机和IMU的外参初值准确
+
+    optimize_estimate_lidar_extrinsic: true # 是否估计雷达和IMU的外参
+    optimize_estimate_lidar_td: true # 是否估计雷达和IMU之间的时间间隔
+    optimize_lidar_extrinsic_accurate: true # 雷达和IMU的外参初值准确
+
+visual:
+    is_use_visual: true # 是否使用相机
+    is_use_lidar_depth: true # 使用激光深度增强
+
+    track_max_features: 200 # 最大提取特征数量
+    track_aiding_source: 2 # 无辅助: 0; 像素速度先验辅助: 1; INS先验辅助: 2
+
+    # 内参 [fx, fy, cx, cy(, skew)]
+    intrinsic: [272.29, 273.70, 357.52, 255.50]    # COCO: cam0_rect (steps/1_prepare_data/coco_calibration.yaml)
+
+    # 畸变参数 [k1, k2, p1, p2(, k3)]
+    distortion: [0.0, 0.0, 0.0, 0.0, 0.0]          # COCO: rectified
+
+    # 图像分辨率
+    resolution: [720, 540]                          # COCO
+
+    # 相机IMU外参 Pb = q_b_c * Pc + t_b_c
+    # q (x, y, z, w)
+    # COCO: cam0 in the Alphasense IMU (Kalibr; cam0_rect has the same rotation), as SR-LIVO's R/t_imu_camera
+    q_b_c: [0.499097, 0.500389, 0.497887, 0.502614]
+    t_b_c: [0.049222, 0.047237, -0.009400]
+
+    # IMU和相机时间延时
+    # t_b = t_c + td
+    td_b_c: 0.0018                                  # COCO: Kalibr t_imu = t_cam + 0.0018 (as FAST-LIVO)
+
+lidar:
+    is_use_lidar: true
+    is_use_frame_to_map: true # 使用frame-to-map, 全局地图由被边缘化帧在线构建
+
+    # 激光参数
+    lidar_type: 3 # Livox: 1; Velodyne: 2; Ouster: 3; Hesai: 4      COCO: Ouster
+    scan_line: 128 # 扫描线数                                         COCO: OS0-128
+    point_filter_num: 3 # 原始点抽取滤波器
+    nearest_distance: 0.5 # 扫描盲区, m
+    farthest_distance: 300 # 最远距离, m
+    frame_rate: 10 # 帧率, Hz
+
+    # 点云处理
+    downsample_size: 0.5 # 体素滤波栅格大小, m
+    plane_estimation_threshold: 0.1 # 平面拟合最大点到面距离, m
+    is_save_pointcloud: true # 保存点云地图                            LVIO: was false; lvio_map.pcd for Steps 4-9
+
+    # 雷达IMU外参 Pb = q_b_l * Pl + t_b_l
+    # q (x, y, z, w)
+    # COCO: os_sensor in the Alphasense IMU, as the other algorithms (FAST-LIVO extrinsic_R/T). Step 5 reads these.
+    q_b_l: [0.999981, -0.002430, 0.004627, 0.003292]
+    t_b_l: [-0.057101, -0.032334, -0.033106]
+
+    # IMU时间延时
+    # t_b = t_l + td
+    td_b_l: 0.0

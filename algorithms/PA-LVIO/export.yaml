@@ -1,0 +1,27 @@
+# Step 4 export and Step 5 evaluation of a PA-LVIO run (keys explained in steps/4_export/export_results.py and steps/5_evaluate_trajectories/evaluate_trajectories.py).
+frames:
+  world: PA-LVIO local level frame (origin and heading 0 at initialisation, z down; roll/pitch from gravity levelling)
+  body: Alphasense IMU (z down; PA-LVIO's front-right-down IMU frame)
+lidar_extrinsic:                   # Step 5: LiDAR (os_sensor) pose in the body frame, as PA-LVIO is configured
+  rotation_quat_xyzw: {file: config/pa_lvio.yaml, key: lidar.q_b_l}   # p_b = q_b_l * p_l + t_b_l, q = x y z w
+  translation: {file: config/pa_lvio.yaml, key: lidar.t_b_l}
+trajectory:
+  # PA-LVIO's own trajectory (writeStateResult, lvio.cc:1616-1655): TUM despite the .csv name ('t x y z qx qy qz qw',
+  # spaces), one IMU-body pose per IMU sample: INS propagation from the latest window estimate (doInsMechanization).
+  source: tum_file
+  file: trajectory.csv
+map:
+  # Saved on shutdown with lidar.is_save_pointcloud (LidarMap::saveMapPointCloud, lidar_map.cc:654-673): the full
+  # undistorted scan of every marginalised LiDAR keyframe at its final pose, random 1/10 sample. PCD binary_compressed.
+  source: pcd
+  file: lvio_map.pcd
+  attribute: intensity
+  description: PA-LVIO's own LiDAR map (marginalised keyframes, 1/10 random sample)
+datasets:                          # per-dataset overrides of the keys above (merged into them)
+  BUNKER:
+    frames:
+      world: PA-LVIO local level frame (origin and heading 0 at initialisation, z down; roll/pitch from gravity levelling)
+      body: Livox Mid-360 IMU rotated 180 deg about x (front-right-down, by the launch file's relay)
+    lidar_extrinsic:
+      rotation_quat_xyzw: {file: config/bunker/pa_lvio.yaml, key: lidar.q_b_l}
+      translation: {file: config/bunker/pa_lvio.yaml, key: lidar.t_b_l}

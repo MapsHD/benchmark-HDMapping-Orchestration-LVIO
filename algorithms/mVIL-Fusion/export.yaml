@@ -1,0 +1,25 @@
+# Step 4 export and Step 5 evaluation of an mVIL-Fusion run (keys explained in steps/4_export/export_results.py and steps/5_evaluate_trajectories/evaluate_trajectories.py).
+frames:
+  world: /world (mVIL-Fusion's world = the VIO world, gravity-aligned at initialisation)
+  body: LiDAR (os_sensor; Midend.txt is the LiDAR pose)
+lidar_extrinsic:                   # Step 5: the body frame is the LiDAR itself
+  rotation: identity
+  translation: [0, 0, 0]
+trajectory:
+  source: tum_file                 # local mapping (LOAM scan-to-map, prior from the VIO), one pose per scan; same as /aft_mapped_to_init
+  file: Midend.txt
+map:
+  # The local mapper's /velodyne_cloud_registered (recorded): every deskewed scan of the feature node (the points the
+  # elevation ring model keeps) placed with its Midend.txt pose in /world. The global node's own Map.pcd and its
+  # keyframes (Backend.txt) are written only on shutdown and are lost when that node crashes (reg-1: segfault after
+  # the VIO restarts), so they stay in the run folder and are not exported. The intensity field holds the
+  # pseudo-ring index (the pipeline replaces the reflectance).
+  source: accumulate
+  topic: /velodyne_cloud_registered
+  attribute: intensity
+  description: mVIL-Fusion's local mapping output (registered full-resolution scans), accumulated
+datasets:                          # per-dataset overrides of the keys above (merged into them)
+  BUNKER:
+    frames:
+      world: /world (mVIL-Fusion's world = the VIO world, gravity-aligned at initialisation)
+      body: LiDAR (Livox Mid-360; Midend.txt is the LiDAR pose)

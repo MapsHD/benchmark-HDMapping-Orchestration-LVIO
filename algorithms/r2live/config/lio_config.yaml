@@ -1,0 +1,41 @@
+# R2LIVE LiDAR front end + FAST-LIO on COCO (Newer College Multi-Cam 2021, Ouster OS0-128). See ../NOTES.md.
+# Base: config/lio_config.yaml of R2LIVE. Changed (sensor facts): lidar_type, N_SCANS. Everything else as shipped.
+feature_extraction:
+   lidar_type: 3            # was 1 (Livox HORIZON/Avia CustomMsg). 3 = OUST64 handler (/os1_cloud_node/points, remapped)
+   blind: 0.1
+   inf_bound: 4
+   N_SCANS: 128             # was 6 (Avia). OS0-128: the handler splits the 128 x 1024 cloud by this stride
+   group_size: 8
+   disA: 0.01
+   disB: 0.1
+   p2l_ratio: 225
+   limit_maxmid: 6.25
+   limit_midmin: 6.25
+   limit_maxmin: 3.24
+   jump_up_limit: 170.0
+   jump_down_limit: 8.0
+   cos160: 160.0
+   edgea: 2
+   edgeb: 0.1
+   smallp_intersect: 172.5
+   smallp_ratio: 1.2
+   point_filter_num: 1
+   using_raw_point: 1
+   point_step: 3
+
+fast_lio:
+   map_file_path: " "
+   max_iteration: 4
+   dense_map_enable: true
+   fov_degree: 360.0
+   cube_side_length: 1000000000
+   maximum_pt_kdtree_dis: 0.5
+   maximum_res_dis: 0.3
+   planar_check_dis: 0.10
+   m_long_rang_pt_dis: 500   # shipped key; the code reads fast_lio/long_rang_pt_dis (default 50)
+   publish_feature_map: false
+   filter_size_corner: 0.4
+   filter_size_surf: 0.4
+   filter_size_surf_z: 0.4
+   filter_size_map: 0.4
+   local_loop_win: [110, -116, 155, -170]
